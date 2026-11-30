@@ -2,9 +2,11 @@
 import asyncio
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 import time
+from contextlib import closing
 from itertools import pairwise
 from pathlib import Path
 
@@ -180,3 +182,21 @@ def test_server_always_sets_a_pacer_per_host(tmp_path):
     with pytest.raises(ValueError):
         s.app_state.http.pacer._conn("../x")
 
+
+@pytest.mark.anyio
+async def test_late_reader_cannot_disrupt_timestamp_commit(tmp_path):
+    host = "example.test"
+    now = 41.0
+    with closing(Pacer(tmp_path, wall=lambda: now)) as pacer:
+        async with pacer.hold(host):
+            pass  # Create and populate the table before the reader opens it.
+        now = 42.0
+        with closing(sqlite3.connect(tmp_path / f"{host}.sqlite", timeout=0)) as reader:
+            async with pacer.hold(host):
+                reader.execute("BEGIN")
+                try:
+                    reader.execute("SELECT posledny FROM tempo").fetchall()
+                except sqlite3.OperationalError as exc:
+                    assert "locked" in str(exc)
+            reader.rollback()
+            assert reader.execute("SELECT posledny FROM tempo").fetchone() == (42.0,)
