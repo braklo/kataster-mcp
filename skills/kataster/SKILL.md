@@ -1,6 +1,6 @@
 ---
 name: kataster
-description: Slovenský kataster cez sk-kataster CLI alebo Kataster MCP. Kontrola a import uloženého výpisu alebo náhľadu LV (HTML/PDF), katastrálne územia, prehľad osoby z vlastných importov.
+description: Slovenský kataster cez sk-kataster CLI alebo Kataster MCP. Kontrola a import uloženého výpisu alebo náhľadu LV (HTML/PDF), katastrálne územia, prehľad osoby z vlastných importov, mapy parciel a projekt QGIS.
 ---
 
 Použi nainštalovaný `sk-kataster` a over ho príkazom `sk-kataster --json doctor`. Ukáže verziu, adresáre a dnešné využitie dennej kvóty na vlastníkov. Lokálne operácie nepotrebujú prihlásenie.
@@ -22,5 +22,9 @@ sk-kataster --json lv import '/absolutna/cesta/vypis.html' --dry-run
 Opakovaný import toho istého LV: novší dátum „Údaje platné k“ uložený LV vždy nahradí. Keď z neho ubudli vlastníci, parcely alebo stavby, varovanie uvedie ich počet. Môže to byť predaj, ale aj neúplne uložený súbor, preto to používateľovi povedz. Starší alebo nedatovaný dokument, čiastočný výpis namiesto úplného a pri rovnakom dátume dokument s menším obsahom sa neuložia (`ulozenie.stav=preserved_existing`). Odpoveď vtedy opisuje nový vstup, ale prehľad osoby naďalej používa uložený LV.
 
 Ďalšie nástroje nájdeš cez `sk-kataster --json tools`, potom `tools NAZOV` a až potom `call NAZOV '{"argument":"hodnota"}'`. `call` môže ísť na portál, importovať údaje alebo zapisovať mapy, preto spúšťaj len to, o čo používateľ požiadal. Pre `call` platí tá istá pauza medzi dotazmi a ten istý denný strop ako pre MCP server, spoločne pre všetky procesy. Stav limitov je na pevnom mieste, takže ho nepresunie ani `--data-dir`, ani `KATASTER_DATA_DIR`. Keď je k dispozícii MCP, volaj tie isté nástroje priamo a ten istý import nerob oboma cestami.
+
+Pri historickej mape zvoľ v `kataster_mapa` formát PNG alebo HTML, podklad `orto` alebo `orto+kn` a parameter `cyklus` s hodnotou `2017-2019` alebo `2020-2022`. Uveď dátum alebo rozsah snímkovania z výsledku a upozorni, že hranice parciel sú súčasné. Ak dátum chýba, ponechaj ho ako nezistený.
+
+Pre QGIS zadaj `"format": ["qgis"]`. Na požiadanie pridaj tematické vrstvy cez `"qgis_vrstvy": ["dmr", "ochrana"]`. Používateľovi odovzdaj ZIP z `data.subory.qgis`. Po rozbalení celého archívu sa otvára `kataster.qgs`. Parcely sú uložené lokálne, mapové podklady a tematické vrstvy vyžadujú internet.
 
 CAPTCHA rieši používateľ v prehliadači. Blokáciu ani kvótu neobchádzaj a pri zlyhaní portálu volania hromadne neopakuj. Do záverov zahrň zdroj, dátum údajov, rozsah a varovania. Živé LV ani prevádzkové údaje neukladaj do repozitára.
