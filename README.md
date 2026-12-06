@@ -1,5 +1,7 @@
 # kataster-mcp
 
+[![braklo/kataster-mcp MCP server](https://glama.ai/mcp/servers/braklo/kataster-mcp/badges/score.svg)](https://glama.ai/mcp/servers/braklo/kataster-mcp)
+
 MCP server pre kataster nehnuteľností Slovenskej republiky. Umožňuje AI asistentovi alebo jazykovému modelu
 v ľubovoľnom klientovi s podporou [Model Context Protocol](https://modelcontextprotocol.io) zistiť o konkrétnom pozemku
 čo najviac z verejných zdrojov: hranice a výmeru parcely, list vlastníctva a vlastníkov,
@@ -18,7 +20,7 @@ bonitu pôdy, úradnú hodnotu, LPIS, záplavové územia, ochranu prírody, les
 | `kataster_vlastnici` | vlastníkov a podiely jednej zadanej parcely a číslo listu vlastníctva; na požiadanie (`detail_stavieb`) aj detail stavby na nej: LV stavby, druh a vlastníkov (každá stavba je ďalší dotaz do denného limitu; pri bytovom dome vlastníkov bytov nevracia, namiesto toho navedie, ako si uložiť a naimportovať list vlastníctva domu) |
 | `kataster_vrstvy` | tematické údaje o parcele (zoznam nižšie), pri plošných vrstvách aj podiel na výmere |
 | `kataster_skupina` | rozbor viacerých parciel: celková výmera, spoločné hranice, súvislé celky, susedia |
-| `kataster_mapa` | mapu parcely ako PNG, HTML (Leaflet), GeoJSON alebo KML, bez osobných údajov |
+| `kataster_mapa` | mapu parcely ako PNG, HTML (Leaflet), GeoJSON, KML alebo projekt QGIS, bez osobných údajov |
 | `kataster_lv` | odkaz na výpis z listu vlastníctva na portáli ESKN (výpis si otvoríte sami) |
 | `kataster_osoba_navod` | postup krok za krokom, ako si v oficiálnom vyhľadávaní portálu ESKN nájsť listy vlastníctva osoby a uložiť ich náhľady (server pri tom na portál nevolá) |
 | `kataster_lv_import` | načítanie výpisu LV alebo náhľadu LV, ktorý ste si uložili (HTML alebo PDF); aj celý priečinok naraz; pri bytovom dome načíta aj byty a nebytové priestory s vchodom, poschodím, podielom a vlastníkmi |
@@ -30,6 +32,29 @@ záplavy, chránené územia, nadmorská výška, sklon terénu, zastavané úze
 v katastrálnom území, les a siete (cesty, železnice, elektrické vedenia).
 
 Každá odpoveď uvádza zdroj, čas a to, či údaj prišiel z lokálnej cache. Neoficiálne rozhrania sú označené.
+
+### Historické ortofoto a projekt QGIS
+
+V nástroji `kataster_mapa` zvoľte pre PNG alebo HTML podklad `orto` alebo `orto+kn` a pridajte
+`"cyklus": "2017-2019"` alebo `"cyklus": "2020-2022"`. Bez výberu cyklu sa použije aktuálny podklad.
+Hranice parciel a prípadná vrstva katastrálnej mapy sú vždy súčasné. Pri každom výreze mapa uvedie dátum
+snímkovania alebo rozsah dátumov. Pri neúplných údajoch označí dátum ako nezistený.
+
+Zdrojom ortofota je GKÚ Bratislava, NLC. [Podmienky použitia ortofotomozaiky](https://www.skgeodesy.sk/files/geoportal/licencne-podmienky/podmienky_poskytovania_a_pouzivania_udajov_ortofotomozaiky.pdf)
+umožňujú jej použitie ako podkladovej mapy s uvedením autorov. Prehľad dátumov snímkovania zverejňuje GKÚ
+Bratislava pod licenciou [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+[Ortofotomozaika a prehľad dátumov na Geoportáli](https://www.skgeodesy.sk/geoportal/zbgis/ortofotomozaika/)
+
+Pre projekt QGIS zadajte `"format": ["qgis"]`. Príklad mapových volieb:
+
+```json
+{"format": ["qgis"], "podklad": "orto+kn", "qgis_vrstvy": ["dmr", "ochrana"]}
+```
+
+Rozbaľte celý ZIP z `data.subory.qgis` a otvorte `kataster.qgs` v QGIS. Geometria parciel je
+v priloženom `parcely.geojson` a funguje offline. Aktuálne mapové podklady a voliteľné tematické vrstvy
+(tieňovaný reliéf a chránené územia) vyžadujú internet. Tematické vrstvy zapnete v paneli Vrstvy.
+`ZDROJE.txt` obsahuje zoznam poskytovateľov a adries služieb.
 
 ## Čo zámerne nerobí
 

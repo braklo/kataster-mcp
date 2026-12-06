@@ -44,8 +44,11 @@ class Envelope:
     zdroje: list[dict] = field(default_factory=list)
     varovania: list[str] = field(default_factory=list)
 
-    def source(self, id: str, url: str, *, oficialny: bool, z_cache: bool, cas: str | None = None) -> None:
+    def source(self, id: str, url: str, *, oficialny: bool, z_cache: bool, cas: str | None = None,
+               autor: str | None = None) -> None:
         entry = {"id": id, "url": url, "oficialny": oficialny, "cas": cas or now_iso(), "z_cache": z_cache}
+        if autor:
+            entry["autor"] = autor  # attribution the provider's terms require
         if entry not in self.zdroje:
             self.zdroje.append(entry)
 

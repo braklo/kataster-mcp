@@ -2,9 +2,11 @@
 import asyncio
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 import time
+from contextlib import closing
 from itertools import pairwise
 from pathlib import Path
 
@@ -34,7 +36,7 @@ n, busy, pause = int(n), float(busy), float(pause)
 def handler(request):
     start = time.time()
     with open(log + ".started", "a") as f:
-        f.write("x")
+        f.write(f"{start}\n")
     time.sleep(busy)
     with open(log, "a") as f:
         f.write(json.dumps([os.getpid(), request.url.host, start, time.time()]) + "\n")
@@ -118,6 +120,22 @@ def test_killed_process_does_not_block_others(tmp_path):
     assert len(rows(log)) == 1 and time.time() - t0 < 10
 
 
+def test_process_killed_during_a_request_still_counts_for_the_pause(tmp_path):
+    """A process dies with its request in flight: the lock's transaction is rolled back, but the time written
+    right before sending survives, so the next process waits the whole pause from that request."""
+    pause = 5.0  # well above process start-up time, also on slow CI runners
+    holder, _ = spawn(tmp_path, "inflight", "kataster.skgeodesy.sk", busy=60.0, pause=pause)
+    (tmp_path / "go").touch()
+    wait_for(tmp_path / "inflight.log.started")
+    sent = float((tmp_path / "inflight.log.started").read_text().split()[0])
+    holder.kill()  # SIGKILL on POSIX, TerminateProcess on Windows: no cleanup in the dying process
+    holder.wait(10)
+    other, log = spawn(tmp_path, "after", "kataster.skgeodesy.sk", pause=pause)
+    assert other.wait(30) == 0
+    started = rows(log)[0][2]
+    assert started - sent >= pause - 0.05, started - sent
+
+
 def test_block_seen_by_another_process(tmp_path):
     """A CAPTCHA met by a server in one process stops a server in another process (other data dir) without a request."""
     script = tmp_path / "block.py"
@@ -180,3 +198,62 @@ def test_server_always_sets_a_pacer_per_host(tmp_path):
     with pytest.raises(ValueError):
         s.app_state.http.pacer._conn("../x")
 
+
+class _FailingCommit:
+    """A connection whose COMMIT fails once (as on a full disk); everything else goes to the real connection."""
+
+    def __init__(self, db, fail_rollback=False):
+        self.db, self.fail_rollback, self.failed = db, fail_rollback, False
+
+    def execute(self, sql, *args):
+        if sql == "COMMIT" and not self.failed:
+            self.failed = True
+            raise sqlite3.OperationalError("disk I/O error")
+        if sql == "ROLLBACK" and self.fail_rollback:
+            raise sqlite3.OperationalError("cannot rollback")
+        return self.db.execute(sql, *args)
+
+    @property
+    def in_transaction(self):
+        return self.db.in_transaction
+
+    def close(self):
+        self.db.close()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("fail_rollback", [False, True])
+async def test_failed_commit_never_leaves_the_lock_held(tmp_path, fail_rollback):
+    host = "example.test"
+    pacer = Pacer(tmp_path)
+    async with pacer.hold(host):
+        pass
+    pacer._db[host] = _FailingCommit(pacer._db[host], fail_rollback)
+    with pytest.raises(sqlite3.OperationalError):
+        async with pacer.hold(host):
+            pass
+    with closing(sqlite3.connect(tmp_path / f"{host}.sqlite", timeout=0)) as other:
+        other.execute("BEGIN EXCLUSIVE")  # another process gets the lock at once
+        other.rollback()
+    async with pacer.hold(host):  # and this process can make its next request
+        pass
+    pacer.close()
+
+
+@pytest.mark.anyio
+async def test_late_reader_cannot_disrupt_timestamp_commit(tmp_path):
+    host = "example.test"
+    now = 41.0
+    with closing(Pacer(tmp_path, wall=lambda: now)) as pacer:
+        async with pacer.hold(host):
+            pass  # Create and populate the table before the reader opens it.
+        now = 42.0
+        with closing(sqlite3.connect(tmp_path / f"{host}.sqlite", timeout=0)) as reader:
+            async with pacer.hold(host):
+                reader.execute("BEGIN")
+                try:
+                    reader.execute("SELECT posledny FROM tempo").fetchall()
+                except sqlite3.OperationalError as exc:
+                    assert "locked" in str(exc)
+            reader.rollback()
+            assert reader.execute("SELECT posledny FROM tempo").fetchone() == (42.0,)

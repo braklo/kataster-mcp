@@ -90,6 +90,8 @@ class Http:
             hold = self.pacer.hold(host) if self.pacer is not None else contextlib.nullcontext()
             async with hold as since_other:
                 await self._wait_turn(host, since_other)
+                if self.pacer is not None:
+                    self.pacer.sending(host)  # the time survives a crash while the request is in flight
                 try:
                     resp = await self.client.request(method, url, **kwargs)
                 except httpx.HTTPError as e:
