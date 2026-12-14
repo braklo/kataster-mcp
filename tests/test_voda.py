@@ -1,6 +1,7 @@
 """Layer voda offline: real VÚVH answer for CHVO Žitný ostrov (fixture)."""
 
 import json
+from pathlib import Path
 
 import pytest
 from shapely.geometry import box
@@ -8,7 +9,7 @@ from shapely.geometry import box
 from kataster_mcp.sources import voda
 from kataster_mcp.sources.layers import Target
 
-FIX_CHVO = json.loads(open(__file__.rsplit("/", 1)[0] + "/fixtures/vuvh_chvo_zitny_ostrov.json", encoding="utf-8").read())
+FIX_CHVO = json.loads((Path(__file__).parent / "fixtures" / "vuvh_chvo_zitny_ostrov.json").read_text(encoding="utf-8"))
 
 
 def _parcel(lon, lat, size=0.001):
