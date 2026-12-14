@@ -1,6 +1,7 @@
 """kataster_sprava offline: layer results of E 503 captured live (no personal data), inner tool calls faked."""
 
 import json
+import os
 import stat
 from pathlib import Path
 
@@ -99,6 +100,7 @@ async def test_markdown_with_owners_is_private_file(tmp_path):
     assert "kataster_vlastnici" in calls
     path = Path(d["subor"])
     assert path.name.endswith("_osobne-udaje.md") and path.parent == tmp_path / "d" / "spravy"
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    if os.name == "posix":
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
     assert "FIKTÍVNY Vlastník" in d["text"] and "Trvalý trávny porast" in d["text"]
     assert any("Map not drawn" in w for w in out["varovania"]) and any("out_dir was ignored" in w for w in out["varovania"])
