@@ -113,6 +113,85 @@ def lost(candidate: dict, previous: dict) -> dict[str, int]:
     return {k: v for k, v in out.items() if v}
 
 
+NO_ENCUMBRANCE = {"bez tiarch.", "bez tiarch", "bez zápisu"}
+
+
+def _owner_key(o: dict) -> tuple:
+    unit = o.get("jednotka") or {}
+    return (_norm(o.get("meno")), _norm(o.get("datum_narodenia")), _norm(o.get("ico")),
+            tuple(_norm(str(unit.get(k) or "")) for k in ("druh", "vchod", "cislo")))
+
+
+def _owner_out(o: dict, **extra) -> dict:
+    out = {k: o[k] for k in ("meno", "datum_narodenia", "ico", "podiel", "jednotka") if o.get(k)}
+    return {**out, **extra}
+
+
+def _added_removed(old: dict, new: dict, show) -> dict:
+    out = {"pribudli": [show(new[k]) for k in new.keys() - old.keys()],
+           "ubudli": [show(old[k]) for k in old.keys() - new.keys()]}
+    return {k: sorted(v, key=str) for k, v in out.items() if v}
+
+
+def changes(first: dict, second: dict) -> dict:
+    """What changed between two imports of the same LV, older -> newer by 'Údaje platné k' (then extract over
+    preview). Owners by name, birth date or IČO and unit; parcels by register and number; buildings by súpisné
+    číslo and parcel; encumbrances by text, only when both documents are of the same kind (the preview and the
+    extract word part C differently). Local data only, no portal request."""
+    old, new = (first, second) if _rank(first) <= _rank(second) else (second, first)
+
+    def owners(d: dict) -> dict:
+        return {_owner_key(o): o for o in (d.get("cast_b") or {}).get("vlastnici") or []}
+
+    o_old, o_new = owners(old), owners(new)
+    vl = _added_removed(o_old, o_new, _owner_out)
+    shares = [_owner_out(o_new[k], podiel=[o_old[k].get("podiel"), o_new[k].get("podiel")])
+              for k in o_old.keys() & o_new.keys()
+              if (o_old[k].get("podiel") or "").replace(" ", "") != (o_new[k].get("podiel") or "").replace(" ", "")]
+    if shares:
+        vl["zmeneny_podiel"] = sorted(shares, key=str)
+
+    def parcels(d: dict) -> dict:
+        return {(r.get("register"), r.get("cislo")): r for r in d.get("cast_a") or []}
+
+    def label(r: dict) -> str:
+        return f"{r.get('register')} {r.get('cislo')}"
+
+    p_old, p_new = parcels(old), parcels(new)
+    pa = _added_removed(p_old, p_new, label)
+    edited = []
+    for k in sorted(p_old.keys() & p_new.keys(), key=str):
+        diff = {f: [p_old[k].get(f), p_new[k].get(f)] for f in ("vymera_m2", "druh_pozemku")
+                if p_old[k].get(f) != p_new[k].get(f)}
+        if diff:
+            edited.append({"parcela": label(p_new[k]), **diff})
+    if edited:
+        pa["zmenene"] = edited
+
+    def buildings(d: dict) -> dict:
+        return {(r.get("supisne_cislo"), r.get("parcela")): r for r in d.get("stavby") or []}
+
+    st = _added_removed(buildings(old), buildings(new),
+                        lambda r: f"súpisné číslo {r.get('supisne_cislo')} na parcele {r.get('parcela')}")
+    out: dict = {
+        "od": {"udaje_platne_k": old["hlavicka"].get("Údaje platné k"), "zdroj_typ": old.get("zdroj_typ")},
+        "do": {"udaje_platne_k": new["hlavicka"].get("Údaje platné k"), "zdroj_typ": new.get("zdroj_typ")},
+        **({"vlastnici": vl} if vl else {}), **({"parcely": pa} if pa else {}), **({"stavby": st} if st else {}),
+    }
+    if old.get("zdroj_typ") != new.get("zdroj_typ"):
+        out["tarchy_neporovnane"] = "different document kinds (LV preview vs. extract word part C differently)"
+    elif "unknown" in (old.get("tarchy"), new.get("tarchy")):
+        out["tarchy_neporovnane"] = "part C missing or unreadable in one of the documents"
+    else:
+        def enc(d: dict) -> dict:
+            return {_norm(t): t for t in d.get("cast_c") or [] if _norm(t) not in NO_ENCUMBRANCE}
+        ta = _added_removed(enc(old), enc(new), lambda t: t)
+        if ta:
+            out["tarchy"] = ta
+    out["bez_zmien"] = not any(k in out for k in ("vlastnici", "parcely", "stavby", "tarchy"))
+    return out
+
+
 def replace_decision(candidate: dict, previous: dict) -> tuple[bool, dict[str, int]]:
     """Does the candidate replace the stored copy of the same LV?
     A newer 'Údaje platné k' always wins (an owner may really have left: the loss is reported, not blocking);
@@ -128,19 +207,21 @@ def replace_decision(candidate: dict, previous: dict) -> tuple[bool, dict[str, i
     return (not gone and new_kind >= old_kind), gone
 
 
-def store_import(cache: Cache, data: dict, names: list[str]) -> tuple[float, bool, dict[str, int]]:
-    """Decide and write under one SQLite write lock; a rejected candidate keeps the stored row and its time."""
+def store_import(cache: Cache, data: dict, names: list[str]) -> tuple[float, bool, dict[str, int], dict | None]:
+    """Decide and write under one SQLite write lock; a rejected candidate keeps the stored row and its time.
+    Also returns the copy that was stored before (None if there was none), for the comparison."""
     key = f"{ku_code(data['hlavicka'].get('Katastrálne územie', ''))}|{data['lv']}"
     with cache.db:
         cache.db.execute("BEGIN IMMEDIATE")
         previous = cache.get(IMPORT, LV_VER, key, PERSONAL_TTL)
         gone: dict[str, int] = {}
+        before = previous[0]["lv"] if previous else None
         if previous:
-            ok, gone = replace_decision(data, previous[0]["lv"])
+            ok, gone = replace_decision(data, before)
             if not ok:
-                return previous[1], False, gone
+                return previous[1], False, gone, before
         ts = cache.put(IMPORT, LV_VER, key, {"zdroj": names[0], "subory": names, "lv": data})
-    return ts, True, gone
+    return ts, True, gone, before
 
 
 def _coverage_warnings(env: Envelope, lv_no: str, data: dict) -> None:
@@ -184,6 +265,8 @@ def register(mcp, app) -> None:
         may solve; this tool never bypasses it. The extract is the only public source of
         encumbrances (ťarchy, časť C), administrators and tenants. The guide explains LV preview vs.
         extract vs. official extract (eID, paid); walk the user through it one step at a time.
+        sledovanie_zmien guides to the official ÚGKK change-tracking service (paid, account or eID); the server
+        itself never re-checks the portal.
         """
         env = Envelope()
         try:
@@ -207,6 +290,7 @@ def register(mcp, app) -> None:
                 "lv": lv.strip(),
                 "ciastocny": bool(parsed),
                 "navod": navod.lv(url),
+                "sledovanie_zmien": navod.watch(),
             })
         except KatasterError as e:
             raise env.fail(e) from e
@@ -227,7 +311,11 @@ def register(mcp, app) -> None:
         of a unit carries `jednotka`. zdroj_typ tells the input:
         vypis_lv_html, vypis_lv_pdf or nahlad_lv (the preview has no administrators/tenants section).
         A folder or several paths: a summary per LV (the same LV twice is merged: newer data, extract before
-        preview), unreadable files are listed in varovania. Makes no network request. Results are kept in the
+        preview), unreadable files are listed in varovania.
+        When an earlier copy of the same LV exists (stored by a previous import, or another file of this call),
+        `zmeny` lists what changed from the older to the newer data: owners added/removed and changed shares,
+        parcels added/removed and changed area or land type, buildings, and encumbrances (only between documents
+        of the same kind); `bez_zmien` is true when nothing changed. Makes no network request. Results are kept in the
         local personal-data cache for 7 days (owner-only permissions on POSIX); kataster_osoba_prehlad reads them.
         """
         env = Envelope()
@@ -252,6 +340,7 @@ def register(mcp, app) -> None:
                     items.append((str(f), f.read_bytes()))
             single = len(items) == 1 and not (path and Path(path).expanduser().is_dir()) and not paths
             best: dict[tuple[str, str], tuple[dict, list[str]]] = {}
+            others: dict[tuple[str, str], list[dict]] = {}  # copies of the same LV in this call that lost
             for origin, raw in items:
                 try:
                     data = parse_page(raw)
@@ -265,8 +354,10 @@ def register(mcp, app) -> None:
                     old, names = best[key]
                     if replace_decision(data, old)[0]:
                         best[key] = (data, [origin, *names])  # names[0] is the stored document
+                        others.setdefault(key, []).append(old)
                     else:
                         names.append(origin)
+                        others.setdefault(key, []).append(data)
                 else:
                     best[key] = (data, [origin])
             out = []
@@ -274,8 +365,12 @@ def register(mcp, app) -> None:
                 if data.get("stavby_neprecitane"):
                     env.warn(f"LV {lv_no}: the extract lists buildings (stavby) that could not be read; "
                              "the LV preview (Náhľad LV) of the same LV is read reliably.")
-                ts, saved, gone = store_import(app.osoby, data, names)
+                ts, saved, gone, before = store_import(app.osoby, data, names)
                 data["ulozenie"] = {"stav": "stored" if saved else "preserved_existing"}
+                bases = [*others.get((ku, lv_no), []), *([before] if before else [])]
+                if bases:  # compare with the newest other copy: the stored one or another file of this call
+                    data["zmeny"] = changes(max(bases, key=_rank), data)
+                    data["sledovanie_zmien"] = navod.watch()
                 what = ", ".join(f"{n} {k}" for k, n in gone.items())
                 if saved:
                     env.source(IMPORT, names[0], oficialny=False, z_cache=False, cas=ts_iso(ts))
@@ -293,6 +388,8 @@ def register(mcp, app) -> None:
                          + data["hlavicka"].get("Údaje platné k", "?") + ".")
                 summary = _summary(ku, data, names, ts)
                 summary["ulozenie"] = data["ulozenie"]
+                if "zmeny" in data:
+                    summary["zmeny"] = data["zmeny"]
                 if not saved:
                     summary["importovane"] = None
                 out.append(summary)

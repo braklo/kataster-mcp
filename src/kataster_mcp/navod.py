@@ -60,6 +60,27 @@ def lv(url: str) -> list[str]:
     ]
 
 
+WATCH_URL = "https://kataster.skgeodesy.sk/eskn-portal/"
+WATCH_TERMS = ("https://www.skgeodesy.sk/files/sk/novinky/oznamy/"
+               "13-12-2018_podmienky-prevadzkovania-sluzby-sledovanie-zmien_eid.pdf")
+
+
+def watch() -> list[str]:
+    """The official ÚGKK change-tracking service; the server never re-checks the portal by itself."""
+    return [
+        "Zmeny na LV server sám opakovane nekontroluje. Oficiálne upozornenia dáva služba ÚGKK „Sledovanie zmien "
+        "v katastri nehnuteľností“: pošle e-mail pri plombe, vklade, zázname alebo poznámke na sledovanej nehnuteľnosti.",
+        f"Otvor {WATCH_URL} a klikni „Sledovanie zmien na LV“.",
+        "Prihlás sa: buď eID (občiansky preukaz s čipom; sleduješ nehnuteľnosti, ktoré vlastníš, podľa rodného čísla "
+        "v katastri), alebo si založ účet (overený e-mail a mobil; sleduješ aj iné nehnuteľnosti).",
+        "Vyber nehnuteľnosti a obdobie a odošli objednávku. Služba je spoplatnená podľa cenníka VÚGK, objednávka je "
+        "po odoslaní záväzná a upozornenia chodia až po zaplatení.",
+        f"Podmienky prevádzkovania: {WATCH_TERMS}",
+        "Keď príde upozornenie, ulož nový Náhľad alebo výpis LV a zavolaj kataster_lv_import: porovná ho s predchádzajúcim "
+        "importom a vráti zmeny v `zmeny`.",
+    ]
+
+
 def other_units(unit: dict | None) -> list[dict]:
     """Other k.ú. of the same municipality (a town can have several)."""
     if not unit or not unit.get("obec_kod"):

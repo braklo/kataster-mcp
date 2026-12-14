@@ -4,6 +4,7 @@ import copy
 import io
 import json
 import re
+from pathlib import Path
 
 import httpx
 import pytest
@@ -101,6 +102,11 @@ async def test_png_only_makes_no_crops(tmp_path):
     out = (await _call(s, "kataster_mapa", {"parcely": [{"ku": "871541", "cislo": "E 503"}, {"ku": "871541", "cislo": "E 999"}],
                                             "format": ["png"], "podklad": "orto", "out_dir": str(tmp_path / "m")}))["data"]
     assert out["vyrezy"] == [] and out["podklad_dotazy"]["wms"] == 1
+    meta = Image.open(out["subory"]["png"]).text
+    assert meta["Title"].startswith("E 503, E 999") and meta["Software"].startswith("kataster-mcp ")
+    params = json.loads(meta["Comment"])
+    assert params["podklad"] == "orto" and params["crs"] == "EPSG:4326" and len(params["bbox_wgs84"]) == 4
+    assert "inspirews.skgeodesy.sk" in meta["Source"] and "LV" in meta["Disclaimer"]
 
 
 @pytest.mark.anyio
@@ -118,3 +124,47 @@ async def test_osm_placeholder_tile_is_an_error():
     with pytest.raises(render.KatasterError) as e:
         await render.background(Http(), f, "osm", Env())
     assert e.value.kind == "unavailable" and "referer" in e.value.message
+
+
+def _dxf_server(tmp_path, calls):
+    def handler(req: httpx.Request):
+        calls.append(req)
+        cql = req.url.params.get("CQL_FILTER", "")
+        if cql.startswith("BBOX"):  # neighbours: E 503 itself and E 998 in register E, nothing in C
+            feats = [_shifted(n)["features"][0] for n in ("503", "998")] if "cp_uo" in req.url.path else []
+            return httpx.Response(200, json={"type": "FeatureCollection", "features": feats})
+        m = re.search(r"871541_(\d+)\.E", cql)
+        if "cp_uo" in req.url.path and m and m.group(1) in SHIFT:
+            return httpx.Response(200, json=_shifted(m.group(1)))
+        return httpx.Response(200, json={"type": "FeatureCollection", "features": []})
+
+    return create_server(PUBLIC_POLICY, data_dir=tmp_path / "data", limits_dir=tmp_path / "limity",
+                         http=_mock_http(PUBLIC_POLICY, handler, FakeTime()))
+
+
+def _dxf_entities(text: str) -> list[tuple[str, str]]:
+    lines = text.splitlines()
+    return list(zip(lines[0::2], lines[1::2]))
+
+
+@pytest.mark.anyio
+async def test_dxf_in_sjtsk_with_neighbours(tmp_path):
+    calls = []
+    out = (await _call(_dxf_server(tmp_path, calls), "kataster_mapa", {
+        "parcely": [{"ku": "871541", "cislo": "E 503"}], "format": ["dxf"], "dxf_susedia": True,
+        "out_dir": str(tmp_path / "m")}))["data"]
+    text = Path(out["subory"]["dxf"]).read_text(encoding="ascii")
+    pairs = _dxf_entities(text)
+    assert pairs[0] == ("0", "SECTION") and pairs[-1] == ("0", "EOF")
+    labels = [v for c, v in pairs if c == "1"]
+    assert "E 503" in labels and "E 998" in labels and labels.count("E 503") == 1  # own parcel not repeated
+    xs = [float(v) for c, v in pairs if c == "10" and v != "0.0"]
+    assert all(-402_000 < x < -401_000 for x in xs)  # S-JTSK easting of Vyšný Kubín, EPSG:5514 sign
+    assert sum(1 for c, v in pairs if (c, v) == ("8", "SUSEDIA_E")) > 0
+
+
+@pytest.mark.anyio
+async def test_dxf_neighbours_need_dxf(tmp_path):
+    with pytest.raises(Exception, match="dxf_susedia needs format dxf"):
+        await _call(_dxf_server(tmp_path, []), "kataster_mapa", {
+            "parcely": [{"ku": "871541", "cislo": "E 503"}], "format": ["png"], "dxf_susedia": True})

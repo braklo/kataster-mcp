@@ -10,7 +10,7 @@ from .envelope import Envelope, KatasterError
 from .sources import layers as L
 
 LayerName = Literal["bpej", "hodnota", "lpis", "uzivatel", "zaplavy", "ochrana", "vyska", "zastavane_uzemie", "tarchy",
-                    "pozemkove_upravy", "sklon", "les", "siete"]
+                    "pozemkove_upravy", "sklon", "les", "siete", "upn", "voda", "geologia"]
 ALL = list(L.LAYERS)
 VERSIONS = {name: parser_version(*spec.parsers) for name, spec in L.LAYERS.items()}
 
@@ -48,11 +48,26 @@ def register(mcp, app) -> None:
           osobitného určenia, forest unit, management plan validity) and forest types, with area shares — NLC;
           no forest owner or manager
         - siete: access and line objects — nearest ZBGIS road (type, surface, distance; adjacent if <= 3 m) and
-          roads, railways and power lines (voltage) crossing the parcel or within 50 m, with distance and length
-          on the parcel — ZBGIS of GKÚ; parcels only; protection zones are not computed (warning only)
+          roads, railways and power lines (voltage) crossing the parcel or within 50 m (motorways and expressways
+          within 100 m), with distance and length
+          on the parcel — ZBGIS of GKÚ; parcels only. Approximate protection zones (ochranné pásma) with the
+          law, width and area on the parcel: power lines by voltage, state roads and motorways by class (they hold
+          only outside the built-up area); railways not computed. `susedia`: neighbouring parcels C used as a road
+          (land-use code 22) with the common boundary in m, from one unofficial ESKN identify over the parcel's
+          envelope (it also gives the built-up area) and INSPIRE WFS geometry; register E neighbours have no code
         - sklon: terrain slope of the parcel (mean, max, 95th percentile in % and degrees), prevailing exposure
           (S, SV, V, JV, J, JZ, Z, SZ = N, NE, E, SE, S, SW, W, NW, or rovina = flat), min/max height and
           difference — DMR 5.0 1 m grid of ÚGKK (INSPIRE WCS); parcels only
+        - upn: land-use plan (územný plán): municipality, number of planning documents (ÚPD) with links to their
+          registration sheets (ÚÚPV, all of Slovakia), and functional areas with regulations and area shares where a
+          source with a stated licence has them: ÚÚPV digital municipal plans (CC BY-NC 4.0), Bratislava region
+          (BSK) and Banská Bystrica region (BBSK) regional plans (CC BY 4.0); approximate, binding is the approved plan
+        - voda: protected water management areas (CHVO, NV 527/2023; VÚVH WFS, CC BY 4.0) with area shares;
+          protection zones of drinking water sources are not public: always 'nezistene' with a guide (district
+          office, water company); EGMS ground motion only as a guide with a link (no download)
+        - geologia: ŠGÚDŠ registers: slope deformations (landslides; type, activity, share of the parcel), radon
+          risk class, mineral deposits with mining areas (DP) and protected deposit areas (CHLÚ), old mine works;
+          copyright ŠGÚDŠ; a register, not a geological survey of the plot
         A failing layer does not fail the others; it carries its own `chyba`.
         """
         env = Envelope()
@@ -90,7 +105,7 @@ def register(mcp, app) -> None:
                 hit = store.get(source_id, VERSIONS[name], key, spec.ttl_days * DAY)
                 if hit is not None:
                     out[name], ts = hit
-                    env.source(source_id, url, oficialny=oficialny, z_cache=True, cas=ts_iso(ts))
+                    env.source(source_id, url, oficialny=oficialny, z_cache=True, cas=ts_iso(ts), autor=spec.autor)
                 else:
                     try:
                         if spec.needs_store:
@@ -102,7 +117,7 @@ def register(mcp, app) -> None:
                         env.warn(f"Layer {name} failed: {e.message}")
                         continue
                     ts = store.put(source_id, VERSIONS[name], key, data)
-                    env.source(source_id, url, oficialny=oficialny, z_cache=False, cas=ts_iso(ts))
+                    env.source(source_id, url, oficialny=oficialny, z_cache=False, cas=ts_iso(ts), autor=spec.autor)
                     out[name] = data
                 text = spec.warn(out[name]) if spec.warn else None
                 if text:

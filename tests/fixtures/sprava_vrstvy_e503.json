@@ -1,0 +1,185 @@
+{
+ "parcela": {
+  "register": "E",
+  "cislo": "503",
+  "ku_kod": "871541",
+  "ku_nazov": "Vyšný Kubín",
+  "vymera_m2": 1286
+ },
+ "vrstvy": {
+  "zastavane_uzemie": {
+   "v_zastavanom_uzemi": false,
+   "kod": "2",
+   "nazov": "mimo zastavaného územia obce",
+   "zdroj": "ESKN identify, parcel E (unofficial)"
+  },
+  "bpej": [
+   {
+    "bpej": "0964443",
+    "klimaticky_region": "chladný, vlhký",
+    "podny_typ": "kambizeme",
+    "skelet": "stredne skeletovité pôdy",
+    "hlbka": "stredne hlboké pôdy",
+    "zrnitost": "ťažké pôdy",
+    "bodova_hodnota": 37,
+    "typologicko_produkcna_kategoria": "T1",
+    "skupina_kvality": 8,
+    "odvod_trvaly_zaber_eur_m2": 0.7,
+    "odvod_docasny_zaber_eur_m2": 0.01,
+    "chranena_poda": false,
+    "podiel": 0.9247,
+    "vymera_m2": 1189
+   },
+   {
+    "bpej": "0964543",
+    "klimaticky_region": "chladný, vlhký",
+    "podny_typ": "kambizeme",
+    "skelet": "stredne skeletovité pôdy",
+    "hlbka": "stredne hlboké pôdy",
+    "zrnitost": "ťažké pôdy",
+    "bodova_hodnota": 35,
+    "typologicko_produkcna_kategoria": "T1",
+    "skupina_kvality": 7,
+    "odvod_trvaly_zaber_eur_m2": 1.0,
+    "odvod_docasny_zaber_eur_m2": 0.01,
+    "chranena_poda": false,
+    "podiel": 0.0753,
+    "vymera_m2": 97
+   }
+  ],
+  "zaplavy": {
+   "zaplavove_uzemie": [],
+   "hlbka_v_referencnom_bode": {},
+   "poznamka": "Flood hazard maps exist only for river sections with significant flood risk; an empty result means outside the mapped flood extent or not mapped at all."
+  },
+  "ochrana": {
+   "chranene_uzemia": [
+    {
+     "typ": "CHVÚ (bird protection area, Natura 2000)",
+     "kod": "SKCHVU050",
+     "nazov": "Chočské vrchy",
+     "kategoria": "CHVU",
+     "rozloha_ha": 16807.926
+    }
+   ],
+   "stupen_ochrany": "no area with degree 2-5 found (degree 1 = general protection)"
+  },
+  "siete": {
+   "chyba": {
+    "typ": "unavailable",
+    "sprava": "ÚGKK ZBGIS (zbgisws.skgeodesy.sk) did not respond. The error is on the provider's side and is most likely temporary; try again later."
+   }
+  },
+  "tarchy": {
+   "zakreslena_tarcha": false,
+   "pixely": 0,
+   "rozlisenie_m_px": 0.26,
+   "poznamka": "Unofficial estimate from the rendered cadastral map (layer Ťarchy): a drawn encumbrance line crosses the parcel. Kind, content and beneficiary are only in part C of the LV (kataster_lv)."
+  },
+  "pozemkove_upravy": {
+   "ku_kod": "871541",
+   "prebiehaju": true,
+   "projekty": [
+    {
+     "typ": "jednoduche",
+     "stav": "rozpracovane",
+     "nazov": "Projekt jednoduchých pozemkových úprav Vyšný Kubín",
+     "rok_nariadenia": 2023,
+     "rok_schvalenia": null,
+     "vymera_obvodu_ha": 3,
+     "zdroj_financovania": "iný"
+    }
+   ],
+   "poznamka": "Land consolidation projects registered for the whole cadastral unit (MPRV SR open data). It does not say whether this parcel lies inside the project boundary; preparatory proceedings are not included."
+  },
+  "les": {
+   "lesny_pozemok": false,
+   "jprl": [],
+   "lesne_typy": [],
+   "poznamka": "Forest management units (JPRL) and forest types of NLC. Tree species, age and growing stock are not published in these services; no forest manager or owner is returned."
+  },
+  "voda": {
+   "chvo": [],
+   "v_chvo": false,
+   "ochranne_pasma_vodnych_zdrojov": {
+    "stav": "nezistene",
+    "dovod": "Ochranné pásma vodárenských zdrojov nie sú verejne prístupné (VÚVH, prístup obmedzený podľa čl. 13 ods. 1 písm. b) smernice INSPIRE); verejná analytická vrstva IEP nie je vymedzenie pásma, preto sa nepoužíva.",
+    "navod": [
+     "O ochrannom pásme vodárenského zdroja rozhodol okresný úrad (odbor starostlivosti o životné prostredie, úsek štátnej vodnej správy): spýtaj sa okresného úradu, v ktorého obvode pozemok leží.",
+     "Informáciu vie dať aj vodárenská spoločnosť, ktorá zdroj prevádzkuje, alebo obec (územný plán preberá ochranné pásma)."
+    ]
+   },
+   "egms": {
+    "navod": [
+     "Pohyby terénu (satelitné InSAR merania) ukazuje Copernicus EGMS Explorer: otvor https://egms.land.copernicus.eu/ a nájdi bod 49.17939, 19.31608 (lat, lon).",
+     "Prehliadanie je bez registrácie; sťahovanie dát vyžaduje EU Login. Server EGMS sám nesťahuje."
+    ],
+    "odkaz": "https://egms.land.copernicus.eu/"
+   },
+   "poznamka": "CHVO podľa nariadenia vlády 527/2023 Z. z. (VÚVH, CC BY 4.0)."
+  },
+  "geologia": {
+   "svahove_deformacie": [],
+   "radonove_riziko": [
+    "stredné"
+   ],
+   "loziska": [],
+   "stare_banske_diela": [],
+   "v_dobyvacom_priestore": false,
+   "poznamka": "Registre ŠGÚDŠ (svahové deformácie, radónové riziko, ložiská, staré banské diela): prehľadné mapy, nie inžinierskogeologický prieskum pozemku. Prázdny zoznam znamená, že register tu nič nemá, nie že riziko nie je.",
+   "copyright": "© ŠGÚDŠ (Štátny geologický ústav Dionýza Štúra)"
+  },
+  "upn": {
+   "obec": "Vyšný Kubín",
+   "obec_kod": 510181,
+   "okres": "Dolný Kubín",
+   "kraj": "Žilinský",
+   "pocet_upd": 2,
+   "upd": [
+    {
+     "nazov": "Územný plán obce",
+     "url": "https://www.stavebnyurad.info/registracny-list/?_post_id=3218"
+    },
+    {
+     "nazov": "Zmeny a doplnky územného plánu obce č. 1",
+     "url": "https://www.stavebnyurad.info/registracny-list/?_post_id=67213"
+    }
+   ],
+   "funkcne_plochy": [],
+   "prehladane_zdroje": [
+    {
+     "zdroj": "ÚÚPV",
+     "url": "https://gis.geocloud.gov.sk/geoserver/uupv/wfs",
+     "cas": "2026-12-13T15:12:21+01:00"
+    }
+   ],
+   "poznamka": "Approximate. Binding is only the approved land-use plan and its binding part (záväzná časť); the municipality or its building office confirms it.",
+   "stav": "A land-use plan in machine-readable form is not available here; see the planning documents (upd)."
+  },
+  "sklon": {
+   "sklon_celkovy_pct": 11.6,
+   "sklon_celkovy_st": 6.6,
+   "smer_klesania": {
+    "azimut": 52,
+    "smer": "SV"
+   },
+   "sklon_priemer_pct": 19.3,
+   "sklon_priemer_st": 10.9,
+   "sklon_max_pct": 55.9,
+   "sklon_max_st": 29.2,
+   "sklon_p95_pct": 35.5,
+   "expozicia": {
+    "smer": "SV",
+    "podiel": 0.35
+   },
+   "vyska_min_m": 576.8,
+   "vyska_max_m": 603.9,
+   "prevysenie_m": 27.1,
+   "body": 1463,
+   "rozlisenie_m": 1.02,
+   "vyhladenie_m": 5,
+   "poznamka": "Slope from DMR 5.0 (ÚGKK, 1 m grid, terrain without vegetation and buildings), smoothed to ~5 m. sklon_celkovy = plane fitted through the parcel (overall tilt); priemer/max/p95 = local slope inside it. Exposure is the direction the slope faces (downhill). Heights are aligned to the `vyska` layer at the reference point.",
+   "vyskovy_system": "not aligned (DMR WMS unavailable): heights as served by the WCS, ~42.6 m above `vyska`"
+  }
+ }
+}

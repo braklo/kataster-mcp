@@ -5,9 +5,10 @@
 MCP server pre kataster nehnuteľností Slovenskej republiky. Umožňuje AI asistentovi alebo jazykovému modelu
 v ľubovoľnom klientovi s podporou [Model Context Protocol](https://modelcontextprotocol.io) zistiť o konkrétnom pozemku
 čo najviac z verejných zdrojov: hranice a výmeru parcely, list vlastníctva a vlastníkov,
-bonitu pôdy, úradnú hodnotu, LPIS, záplavové územia, ochranu prírody, les, sklon terénu, siete a mapu.
+bonitu pôdy, úradnú hodnotu, LPIS, záplavové územia, ochranu prírody, les, sklon terénu, siete a ochranné pásma,
+územný plán, vodu a geológiu a mapu. Pozemok nájde aj podľa adresy.
 
-*English: an MCP server for the Slovak land registry. An English README is in preparation.*
+*English: [README.en.md](README.en.md)*
 
 Údaje majú informatívny charakter. Nie sú výpisom z listu vlastníctva a nedajú sa použiť na právne úkony.
 
@@ -17,21 +18,33 @@ bonitu pôdy, úradnú hodnotu, LPIS, záplavové územia, ochranu prírody, les
 |---|---|
 | `kataster_ku` | katastrálne územie podľa názvu alebo kódu (obec, okres) |
 | `kataster_parcela` | parcelu registra C alebo E podľa čísla alebo súradníc: výmera, hranica, referenčný bod |
+| `kataster_adresa` | parcelu podľa adresy: Register adries MV SR dá bod vchodu do budovy a z neho server určí parcelu C, prípadne aj E; keď adrese zodpovedá viac miest, ponúkne výber |
 | `kataster_vlastnici` | vlastníkov a podiely jednej zadanej parcely a číslo listu vlastníctva; na požiadanie (`detail_stavieb`) aj detail stavby na nej: LV stavby, druh a vlastníkov (každá stavba je ďalší dotaz do denného limitu; pri bytovom dome vlastníkov bytov nevracia, namiesto toho navedie, ako si uložiť a naimportovať list vlastníctva domu) |
 | `kataster_vrstvy` | tematické údaje o parcele (zoznam nižšie), pri plošných vrstvách aj podiel na výmere |
 | `kataster_skupina` | rozbor viacerých parciel: celková výmera, spoločné hranice, súvislé celky, susedia |
-| `kataster_mapa` | mapu parcely ako PNG, HTML (Leaflet), GeoJSON, KML alebo projekt QGIS, bez osobných údajov |
+| `kataster_oblast` | parcely C a E v obdĺžniku, polygóne alebo zo zoznamu v CSV, ako GeoJSON a CSV, bez vlastníkov; najviac 4 km² obálky a 5 000 parciel na jedno volanie, CSV najviac 100 parciel |
+| `kataster_sprava` | súhrn o parcele na jednu stranu A4 (HTML na tlač alebo Markdown): údaje, mapa a zoznam zistených obmedzení, pri každom zdroj; čo sa zistiť nedalo, je výslovne označené ako nezistené; neposudzuje, či sa dá stavať |
+| `kataster_mapa` | mapu parcely ako PNG, HTML (Leaflet), GeoJSON, KML, DXF v S-JTSK pre CAD (voliteľne so susednými parcelami) alebo projekt QGIS, bez osobných údajov; PNG nesie v metadátach zdroje a čas |
 | `kataster_lv` | odkaz na výpis z listu vlastníctva na portáli ESKN (výpis si otvoríte sami) |
 | `kataster_osoba_navod` | postup krok za krokom, ako si v oficiálnom vyhľadávaní portálu ESKN nájsť listy vlastníctva osoby a uložiť ich náhľady (server pri tom na portál nevolá) |
-| `kataster_lv_import` | načítanie výpisu LV alebo náhľadu LV, ktorý ste si uložili (HTML alebo PDF); aj celý priečinok naraz; pri bytovom dome načíta aj byty a nebytové priestory s vchodom, poschodím, podielom a vlastníkmi |
+| `kataster_lv_import` | načítanie výpisu LV alebo náhľadu LV, ktorý ste si uložili (HTML alebo PDF); aj celý priečinok naraz; pri bytovom dome načíta aj byty a nebytové priestory s vchodom, poschodím, podielom a vlastníkmi; pri opakovanom importe toho istého LV ukáže, čo sa zmenilo (vlastníci, podiely, parcely, ťarchy), a navedie na oficiálnu službu ÚGKK Sledovanie zmien |
 | `kataster_osoba_prehlad` | prehľad parciel a podielov jednej osoby zložený z náhľadov LV, ktoré ste si uložili; bez dotazu na portál |
+| `kataster_suradnice` | prevod bodu medzi S-JTSK (EPSG:5514) a WGS84, sústavu rozpozná sám; počíta lokálne s presnosťou asi 1 m, nie na vytyčovanie |
+| `kataster_profil` | výškový profil terénu po zadanej línii z výškového modelu DMR 5.0 (línia najviac 3 km) |
 | `kataster_status` | verziu, limity a dnešné využitie kvóty |
 
 Vrstvy v `kataster_vrstvy`: bonitovaná pôdnoekologická jednotka (BPEJ), úradná hodnota pôdy, LPIS, užívateľ pôdy,
 záplavy, chránené územia, nadmorská výška, sklon terénu, zastavané územie obce, zakreslené ťarchy, pozemkové úpravy
-v katastrálnom území, les a siete (cesty, železnice, elektrické vedenia).
+v katastrálnom území, les, siete (cesty, železnice, elektrické vedenia, ich orientačné ochranné pásma s ustanovením
+zákona a susedné parcely evidované ako cesta), územný plán (`upn`: územnoplánovacia dokumentácia obce s odkazmi
+a funkčné plochy tam, kde ich zdroj zverejňuje), chránené vodohospodárske oblasti (`voda`; ochranné pásma vodárenských
+zdrojov nie sú verejné a odpoveď to povie) a geologické registre ŠGÚDŠ (`geologia`: svahové deformácie, radónové riziko,
+ložiská a dobývacie priestory, staré banské diela).
 
 Každá odpoveď uvádza zdroj, čas a to, či údaj prišiel z lokálnej cache. Neoficiálne rozhrania sú označené.
+
+Server ponúka aj hotové postupy ako MCP prompty: preverenie pozemku, vlastníci parcely, nehnuteľnosti osoby a zmeny
+na liste vlastníctva.
 
 ### Historické ortofoto a projekt QGIS
 
@@ -98,6 +111,24 @@ Vývojovú verziu priamo z GitHubu spustíte cez `uvx --from git+https://github.
 
 Potom sa stačí opýtať, napríklad: *„Čo je za pozemok E 503 v katastrálnom území Vyšný Kubín a kto ho vlastní?“*
 
+### Server cez HTTP
+
+Okrem stdio vie server bežať cez Streamable HTTP, napríklad na vlastnom počítači alebo domácom serveri pre vlastných
+klientov. Vyžaduje token aspoň s 24 znakmi, ktorý si vygenerujete sami a uložíte do súboru čitateľného len pre vás
+(`--token-file`) alebo do premennej `KATASTER_MCP_TOKEN`. Bez tokenu sa server nespustí.
+
+```bash
+python3 -c 'import secrets; print(secrets.token_urlsafe(32))' > ~/.kataster-mcp-token
+chmod 600 ~/.kataster-mcp-token
+uvx kataster-mcp --http --token-file ~/.kataster-mcp-token
+```
+
+Klient sa pripája na `http://127.0.0.1:8765/mcp` a posiela hlavičku `Authorization: Bearer <token>`. Server počúva len
+na 127.0.0.1; inú adresu treba zadať výslovne (`--host`, port `--port`) a vtedy ho dajte za HTTPS. Limity platia na
+inštaláciu: všetci klienti jedného servera zdieľajú pauzu aj denný limit dotazov na vlastníkov. Verejne hostovaný server
+pre cudzích ľudí neodporúčame. Dotazy na vlastníkov by sa rátali do jedného limitu a podmienky portálu ESKN pripúšťajú
+len bežné prehliadanie, nie hromadný prístup.
+
 ## Príkazový riadok
 
 Balík obsahuje aj príkaz `sk-kataster`. Bez inštalácie ho spustíte cez `uvx --from kataster-mcp sk-kataster`,
@@ -154,7 +185,10 @@ poskytovateľ. Za to, ako ich použijete, zodpovedáte vy (GDPR, katastrálny z�
 
 Úrad geodézie, kartografie a katastra SR (INSPIRE, ESKN, ZBGIS, výškový model), Výskumný ústav pôdoznalectva a ochrany
 pôdy, Národné lesnícke centrum, Ministerstvo pôdohospodárstva a rozvoja vidieka SR, Slovenský vodohospodársky podnik,
-Štátna ochrana prírody SR. Podmienky ich použitia platia aj pri použití cez tento server; zdroj uvádzajte.
+Štátna ochrana prírody SR, Ministerstvo vnútra SR (Register adries, CC BY 4.0), Výskumný ústav vodného hospodárstva
+(CC BY 4.0), Štátny geologický ústav Dionýza Štúra (© ŠGÚDŠ), Úrad pre územné plánovanie a výstavbu SR (digitálne
+územné plány obcí pod CC BY-NC 4.0, teda nie na komerčné použitie), Bratislavský a Banskobystrický samosprávny kraj
+(územné plány regiónov, CC BY 4.0). Podmienky ich použitia platia aj pri použití cez tento server; zdroj uvádzajte.
 
 ## Stav
 

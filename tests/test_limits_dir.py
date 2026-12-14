@@ -97,7 +97,7 @@ def test_smoke_offline_has_temporary_limits_and_no_network(tmp_path):
     assert s.app_state.limits_dir == tmp_path / "limity" and s.app_state.data_dir == tmp_path / "data"
     with pytest.raises(KatasterError) as e:
         asyncio.run(s.app_state.http.get("https://kataster.skgeodesy.sk/x"))
-    assert e.value.kind == "unavailable" and "offline smoke" in e.value.message
+    assert e.value.kind == "unavailable" and "offline smoke" in e.value.details["chyba"]
 
 
 def test_smoke_live_uses_the_real_limits_dir(tmp_path, monkeypatch):

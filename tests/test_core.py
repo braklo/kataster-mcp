@@ -6,6 +6,7 @@ import httpx
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
+from kataster_mcp import http as http_mod
 from kataster_mcp import ku
 from kataster_mcp.cache import POSIX, Cache, Quota
 from kataster_mcp.envelope import KatasterError
@@ -224,3 +225,110 @@ async def test_parcela_auto_ambiguous_when_in_c_and_e(tmp_path):
         await s.call_tool("kataster_parcela", {"ku": "871541", "cislo": "503"})
     out = await _call(s, "kataster_parcela", {"ku": "871541", "cislo": "503", "register": "C"})
     assert out["data"]["vymera_m2"] == 28
+
+
+# --- provider errors (unavailable) ---------------------------------------------
+
+def _wfs_400(body: str) -> httpx.Response:
+    return httpx.Response(400, text=body, headers={"content-type": "application/xml"}, request=httpx.Request(
+        "GET", "https://inspirews.skgeodesy.sk/geoserver/cp/ows?service=WFS&request=GetFeature"))
+
+
+def test_ows_exception_report_kept_whole_with_a_plain_message():
+    body = (Path(__file__).parent / "fixtures" / "wfs_exception_report_jit.xml").read_text(encoding="utf8")
+    with pytest.raises(KatasterError) as e:
+        check_response(_wfs_400(body))
+    err = e.value
+    assert err.kind == "unavailable"
+    assert "ÚGKK INSPIRE WFS" in err.message and "provider" in err.message and "try again later" in err.message
+    assert "local cache" in err.message  # parcels: the cached ones still work
+    assert "PSQLException" not in err.message  # technical text only in details
+    assert err.details["http"] == 400
+    (exc,) = err.details["vynimky"]
+    assert exc["kod"] == "NoApplicableCode"
+    assert "Invalid summary version 10" in exc["text"] and exc["text"].endswith("END-OF-EXCEPTION-TEXT")
+    assert len(exc["text"]) > 300  # more than the old 300-character snippet
+
+
+def test_ows_exception_text_is_capped():
+    body = ('<ows:ExceptionReport xmlns:ows="http://www.opengis.net/ows/1.1"><ows:Exception exceptionCode="X">'
+            f'<ows:ExceptionText>{"a" * 5000}</ows:ExceptionText></ows:Exception></ows:ExceptionReport>')
+    with pytest.raises(KatasterError) as e:
+        check_response(_wfs_400(body))
+    assert len(e.value.details["vynimky"][0]["text"]) == http_mod.EXCEPTION_TEXT_MAX
+
+
+def test_other_errors_keep_a_snippet_and_name_the_source():
+    resp = httpx.Response(404, text="not found " * 100, request=httpx.Request("GET", "https://portal.vupop.sk/x"))
+    with pytest.raises(KatasterError) as e:
+        check_response(resp)
+    assert "VÚPOP" in e.value.message and "local cache" not in e.value.message
+    assert e.value.details == {"http": 404, "odpoved": resp.text[:300]}
+    resp = httpx.Response(503, text="x", request=httpx.Request("GET", "https://example.test/y"))
+    with pytest.raises(KatasterError) as e:
+        check_response(resp)
+    assert e.value.message.startswith("example.test (example.test) returned an error (HTTP 503)")
+    assert e.value.details == {"http": 503}
+
+
+@pytest.mark.anyio
+async def test_timeout_is_a_provider_error(tmp_path):
+    def boom(request):
+        raise httpx.ReadTimeout("timed out", request=request)
+    ft = FakeTime()
+    http = Http(PUBLIC_POLICY, client=httpx.AsyncClient(transport=httpx.MockTransport(boom)), sleep=ft.sleep, clock=ft.clock)
+    with pytest.raises(KatasterError) as e:
+        await http.get("https://inspirews.skgeodesy.sk/geoserver/cp_uo/ows")
+    assert e.value.kind == "unavailable" and "did not respond" in e.value.message and "local cache" in e.value.message
+    assert e.value.details == {"chyba": "ReadTimeout: timed out"}
+
+
+@pytest.mark.anyio
+async def test_no_connection_points_at_the_users_network_too():
+    def boom(request):
+        raise httpx.ConnectError("name resolution failed", request=request)
+    ft = FakeTime()
+    http = Http(PUBLIC_POLICY, client=httpx.AsyncClient(transport=httpx.MockTransport(boom)), sleep=ft.sleep, clock=ft.clock)
+    with pytest.raises(KatasterError) as e:
+        await http.get("https://mpt.svp.sk/x")
+    assert "SVP" in e.value.message and "could not be reached" in e.value.message
+    assert "internet connection" in e.value.message
+
+
+INVALID_PARAM = ('<?xml version="1.0" encoding="UTF-8"?><ows:ExceptionReport xmlns:ows="http://www.opengis.net/ows/1.1" '
+                 'version="2.0.0"><ows:Exception exceptionCode="InvalidParameterValue" locator="typeName">'
+                 "<ows:ExceptionText>Feature type cp:Nothing unknown</ows:ExceptionText></ows:Exception></ows:ExceptionReport>")
+
+
+@pytest.mark.parametrize("body,blames_provider", [
+    ((Path(__file__).parent / "fixtures" / "wfs_exception_report_jit.xml").read_text(encoding="utf8"), True),
+    (INVALID_PARAM, False),
+    ("<html>Bad Request</html>", False),
+])
+def test_4xx_blames_the_provider_only_for_a_fault_inside_the_server(body, blames_provider):
+    with pytest.raises(KatasterError) as e:
+        check_response(_wfs_400(body))
+    m = e.value.message
+    assert e.value.kind == "unavailable" and m.startswith("ÚGKK INSPIRE WFS (parcels) (inspirews.skgeodesy.sk)")
+    assert ("provider's side" in m) is blames_provider
+    assert ("report it as a bug" in m) is (not blames_provider)
+    assert e.value.details["http"] == 400
+
+
+def test_5xx_always_blames_the_provider_and_blocks_stay_blocks():
+    resp = httpx.Response(502, text="x", request=httpx.Request("GET", "https://portal.vupop.sk/x"))
+    with pytest.raises(KatasterError) as e:
+        check_response(resp)
+    assert "provider's side" in e.value.message
+    for code in (403, 429):
+        r = httpx.Response(code, text="x", request=httpx.Request("GET", "https://portal.vupop.sk/x"))
+        with pytest.raises(KatasterError) as e:
+            check_response(r)
+        assert e.value.kind == "blocked"
+
+
+def test_server_fault_detection():
+    assert http_mod.server_fault({"vynimky": [{"kod": "NoApplicableCode", "text": "x"}]})
+    assert http_mod.server_fault({"vynimky": [{"kod": None, "text": "org.postgresql.util.PSQLException: FATAL"}]})
+    assert not http_mod.server_fault({"vynimky": [{"kod": "MissingParameterValue", "text": "typeName missing"}]})
+    assert not http_mod.server_fault(None)

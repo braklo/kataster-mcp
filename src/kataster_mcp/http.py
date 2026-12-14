@@ -8,7 +8,9 @@ the pause also holds across processes, with one lock per host.
 import asyncio
 import contextlib
 import random
+import re
 import time
+import xml.etree.ElementTree as ET
 from urllib.parse import urlsplit
 
 import httpx
@@ -26,6 +28,81 @@ _CHALLENGE_MARKERS = ("TSPD", "bobcmn")
 _CAPTCHA_MARKERS = ("g-recaptcha", "recaptcha/api.js")
 BLOCK_PAUSE_S = 24 * 3600  # after a WAF block, bot challenge or CAPTCHA the portal is left alone this long
 BLOCK_SOURCE = "portal_blokacia"
+EXCEPTION_TEXT_MAX = 2000  # an OGC ExceptionText (e.g. a Java stack trace) is kept up to this length
+
+# Human name of each source by host and path prefix, for the error a user reads; the first match wins.
+_SOURCES = (
+    ("inspirews.skgeodesy.sk", "/geoserver/cp", "ÚGKK INSPIRE WFS (parcels)"),
+    ("inspirews.skgeodesy.sk", "/geoserver/el", "ÚGKK INSPIRE WCS (elevation)"),
+    ("inspirews.skgeodesy.sk", "", "ÚGKK INSPIRE services"),
+    ("kataster.skgeodesy.sk", "/eskn/services", "ÚGKK cadastral map (KN WMS)"),
+    ("kataster.skgeodesy.sk", "", "ÚGKK ESKN portal"),
+    ("zbgis.skgeodesy.sk", "", "ÚGKK ZBGIS"),
+    ("zbgisws.skgeodesy.sk", "", "ÚGKK ZBGIS"),
+    ("gis.nlcsk.org", "", "NLC forest data"),
+    ("mpt.svp.sk", "", "SVP flood maps"),
+    ("portal.vupop.sk", "", "VÚPOP soil data"),
+    ("www.sopsr.sk", "", "ŠOP SR nature protection"),
+    ("tile.openstreetmap.org", "", "OpenStreetMap tiles"),
+    ("rageo.minv.sk", "", "Register adries MV SR (geocoder)"),
+)
+_PARCEL_PATHS = ("/geoserver/cp/", "/geoserver/cp_uo/")
+
+
+def source_name(url: httpx.URL | str) -> str:
+    u = httpx.URL(str(url))
+    for host, prefix, name in _SOURCES:
+        if u.host == host and u.path.startswith(prefix):
+            return name
+    return u.host
+
+
+def provider_error(url: httpx.URL | str, problem: str, details: dict, *, unreachable: bool = False,
+                   neutral: bool = False) -> KatasterError:
+    """`unavailable` with a sentence for the user; the technical text stays in details. `neutral`: a 4xx that does
+    not show a fault inside the server (it may be our request), so the blame is not put on the provider."""
+    u = httpx.URL(str(url))
+    if neutral:
+        msg = (f"{source_name(u)} ({u.host}) {problem}; the request may be invalid or the provider may have a "
+               f"problem. If it persists, please report it as a bug.")
+    elif unreachable:  # no connection at all: the fault may also be the user's own network
+        msg = (f"{source_name(u)} ({u.host}) {problem}. Check your internet connection; if it works, the outage "
+               f"is on the provider's side and most likely temporary; try again later.")
+    else:
+        msg = (f"{source_name(u)} ({u.host}) {problem}. The error is on the provider's side and is most likely "
+               f"temporary; try again later.")
+    if u.host == "inspirews.skgeodesy.sk" and u.path.startswith(_PARCEL_PATHS):
+        msg += " Parcels already in the local cache still work."
+    return KatasterError("unavailable", msg, details=details)
+
+
+_SERVER_FAULT = re.compile(r"java\.|Exception\b|PSQL|SQLException|SQLSTATE|\bat org\.", re.IGNORECASE)
+
+
+def server_fault(exc: dict | None) -> bool:
+    """An OGC exception that shows an error inside the server (NoApplicableCode, a Java or SQL exception)."""
+    return bool(exc) and any(v.get("kod") == "NoApplicableCode" or _SERVER_FAULT.search(v.get("text") or "")
+                             for v in exc["vynimky"])
+
+
+def ows_exception(text: str) -> dict | None:
+    """exceptionCode and the whole ExceptionText (capped) of an OGC ows:ExceptionReport, else None."""
+    if "ExceptionReport" not in text:
+        return None
+    try:
+        root = ET.fromstring(text)
+    except ET.ParseError:
+        return None
+    if not root.tag.endswith("ExceptionReport"):
+        return None
+    out = []
+    for exc in root:
+        if not exc.tag.endswith("Exception"):
+            continue
+        texts = [t.text.strip() for t in exc if t.tag.endswith("ExceptionText") and t.text and t.text.strip()]
+        out.append({"kod": exc.get("exceptionCode"), "lokator": exc.get("locator"),
+                    "text": "\n".join(texts)[:EXCEPTION_TEXT_MAX]})
+    return {"vynimky": out} if out else None
 
 
 class Http:
@@ -95,7 +172,9 @@ class Http:
                 try:
                     resp = await self.client.request(method, url, **kwargs)
                 except httpx.HTTPError as e:
-                    raise KatasterError("unavailable", f"{host}: {type(e).__name__}: {e}") from e
+                    unreachable = isinstance(e, httpx.ConnectError)
+                    raise provider_error(url, "could not be reached" if unreachable else "did not respond",
+                                         {"chyba": f"{type(e).__name__}: {e}"}, unreachable=unreachable) from e
                 finally:
                     self._last[host] = self._clock()
         self._check(resp, host)
@@ -107,6 +186,14 @@ class Http:
     async def post(self, url: str, data: dict, headers: dict | None = None) -> httpx.Response:
         """Form POST under the same lock, pacing and block detection as get(); redirects are followed."""
         return await self._request("POST", url, data=data, headers=headers)
+
+    async def post_json(self, url: str, payload: dict):
+        """JSON POST under the same lock and pacing; the answer parsed as JSON."""
+        resp = await self._request("POST", url, json=payload)
+        try:
+            return resp.json()
+        except ValueError as e:
+            raise KatasterError("parser_drift", f"{resp.url.host}: expected JSON", details=resp.text[:300]) from e
 
     async def get_json(self, url: str, params: dict | None = None):
         resp = await self.get(url, params)
@@ -134,7 +221,12 @@ def check_response(resp: httpx.Response) -> None:
         raise KatasterError("blocked", f"{host} returned a bot challenge.")
     if resp.status_code in (403, 429):
         raise KatasterError("blocked", f"{host} HTTP {resp.status_code}")
-    if resp.status_code >= 500:
-        raise KatasterError("unavailable", f"{host} HTTP {resp.status_code}")
     if resp.status_code >= 400:
-        raise KatasterError("unavailable", f"{host} HTTP {resp.status_code}", details=resp.text[:300])
+        details: dict = {"http": resp.status_code}
+        exc = ows_exception(resp.text)
+        if exc is not None:
+            details.update(exc)
+        elif resp.status_code < 500:
+            details["odpoved"] = resp.text[:300]
+        raise provider_error(resp.url, f"returned an error (HTTP {resp.status_code})", details,
+                             neutral=resp.status_code < 500 and not server_fault(exc))

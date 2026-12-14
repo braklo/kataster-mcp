@@ -23,7 +23,7 @@ from .pacing import Pacer
 from .normalize import parcel_number
 from .policy import ESKN_HOST, PUBLIC_POLICY, Policy
 from .sources import wfs
-from . import lv, mapa, osoba, owners, skupina, vrstvy
+from . import adresa, lv, mapa, oblast, osoba, owners, profil, prompty, skupina, sprava, suradnice, vrstvy
 
 INSTRUCTIONS = """\
 Slovak land registry (kataster nehnuteľností SR). Look up a cadastral unit (k.ú., katastrálne územie)
@@ -140,6 +140,12 @@ def _register_core(mcp: MCPServer, app: App) -> None:
     mapa.register(mcp, app)
     lv.register(mcp, app)
     osoba.register(mcp, app)
+    suradnice.register(mcp, app)
+    adresa.register(mcp, app)
+    oblast.register(mcp, app)
+    sprava.register(mcp, app)
+    profil.register(mcp, app)
+    prompty.register(mcp, app)
 
     @mcp.tool()
     async def kataster_ku(
@@ -241,8 +247,30 @@ def _with_ku(p: dict) -> dict:
     return {**p, "ku_nazov": unit["nazov"] if unit else None}
 
 
-def main() -> None:
-    create_server(PUBLIC_POLICY, data_dir=configured_data_dir()).run()
+def main(argv: list[str] | None = None) -> None:
+    """stdio by default; --http serves Streamable HTTP with a Bearer token (file or environment, never argv)."""
+    import argparse
+
+    from . import transport
+
+    ap = argparse.ArgumentParser(prog="kataster-mcp", description="MCP server for the Slovak land registry.")
+    ap.add_argument("--http", action="store_true", help="Serve Streamable HTTP instead of stdio (needs a token).")
+    ap.add_argument("--host", default=transport.DEFAULT_HOST, help="Address to listen on (default 127.0.0.1).")
+    ap.add_argument("--port", type=int, default=transport.DEFAULT_PORT, help="Port (default 8765).")
+    ap.add_argument("--token-file", type=Path, default=None,
+                    help=f"File with the token, mode 600; otherwise the {transport.TOKEN_ENV} variable.")
+    ap.add_argument("--version", action="version", version=__version__)
+    args = ap.parse_args(argv)
+    if not args.http:
+        if args.token_file or args.host != transport.DEFAULT_HOST or args.port != transport.DEFAULT_PORT:
+            ap.error("--host, --port and --token-file need --http")
+        create_server(PUBLIC_POLICY, data_dir=configured_data_dir()).run()
+        return
+    try:
+        token = transport.load_token(args.token_file)  # before anything starts: no token, no server
+    except transport.TokenError as e:
+        ap.exit(2, f"kataster-mcp: {e}\n")
+    transport.serve(create_server(PUBLIC_POLICY, data_dir=configured_data_dir()), token, args.host, args.port)
 
 
 if __name__ == "__main__":

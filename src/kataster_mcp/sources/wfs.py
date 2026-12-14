@@ -5,6 +5,8 @@
 - GeoJSON coordinates are [lon, lat]; CQL POINT() takes (lat lon).
 """
 
+import re
+
 from ..envelope import KatasterError
 
 BASE = "https://inspirews.skgeodesy.sk/geoserver"
@@ -92,6 +94,32 @@ async def in_bbox(http, bounds: tuple[float, float, float, float], register: str
     minx, miny, maxx, maxy = (round(v, 7) for v in bounds)
     params = _params(register, f"BBOX(geometry,{minx},{miny},{maxx},{maxy})")
     params["count"] = limit
+    data = await http.get_json(url_for(register), params)
+    return _parse_all(data, register)
+
+
+def _bbox_cql(bounds: tuple[float, float, float, float]) -> str:
+    minx, miny, maxx, maxy = (round(v, 7) for v in bounds)
+    return f"BBOX(geometry,{minx},{miny},{maxx},{maxy})"
+
+
+async def count_bbox(http, bounds: tuple[float, float, float, float], register: str) -> int:
+    """Number of parcels in a lon/lat box without downloading them (resultType=hits, XML numberMatched)."""
+    params = _params(register, _bbox_cql(bounds))
+    params.pop("outputFormat")
+    params["resultType"] = "hits"
+    resp = await http.get(url_for(register), params)
+    m = re.search(r'numberMatched="(\d+)"', resp.text)
+    if not m:
+        raise KatasterError("parser_drift", "INSPIRE WFS hits answer has no numberMatched.", details=resp.text[:300])
+    return int(m.group(1))
+
+
+async def page_bbox(http, bounds: tuple[float, float, float, float], register: str, start: int,
+                    count: int) -> list[dict]:
+    """One page of parcels in a box, in a stable order (sortBy gml:id) so pages neither repeat nor skip."""
+    params = _params(register, _bbox_cql(bounds))
+    params.update({"count": count, "startIndex": start, "sortBy": "gml:id"})
     data = await http.get_json(url_for(register), params)
     return _parse_all(data, register)
 

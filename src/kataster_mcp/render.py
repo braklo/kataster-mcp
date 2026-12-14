@@ -210,8 +210,23 @@ def _scale_bar(draw, f: Frame, font):
     draw.text((x0, y0 - 24), f"{int(length_m)} m", fill=(0, 0, 0, 255), font=font)
 
 
+def png_metadata(f: Frame, parcels: list[dict], podklad: str, sources: list[dict], created: str,
+                 software: str) -> dict[str, str]:
+    """Text chunks for the PNG: what is drawn, the request parameters and every source with its time.
+    Geometry and public attributes only, never owners."""
+    names = ", ".join(f"{p['register']} {p['cislo']}" for p in parcels[:20]) + (" …" if len(parcels) > 20 else "")
+    unit = parcels[0].get("ku_nazov") or parcels[0].get("ku_kod") if parcels else ""
+    params = {"bbox_wgs84": [round(v, 7) for v in (f.minx, f.miny, f.maxx, f.maxy)], "crs": "EPSG:4326",
+              "rozmer_px": [f.width, f.height], "mierka_m_na_px": round(f.metres_per_px, 3), "podklad": podklad}
+    lines = [f"{z.get('id')}: {z.get('url')} ({'cache, ' if z.get('z_cache') else ''}{z.get('cas') or '?'})"
+             for z in sources]
+    return {"Title": f"{names} · {unit}".strip(" ·"), "Software": software, "Creation Time": created,
+            "Comment": json.dumps(params, ensure_ascii=False), "Source": "\n".join(lines),
+            "Disclaimer": "Informatívne údaje, nie výpis z LV."}
+
+
 def render_png(bg: Image.Image, f: Frame, parcels: list[dict], shapes: list, podklad: str, popisky: bool,
-               history: "Acquisition | None" = None) -> bytes:
+               history: "Acquisition | None" = None, meta: dict[str, str] | None = None) -> bytes:
     overlay = Image.new("RGBA", bg.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
     font = _font(max(14, f.width // 60))
@@ -236,17 +251,20 @@ def render_png(bg: Image.Image, f: Frame, parcels: list[dict], shapes: list, pod
     bb = draw.textbbox((f.width - 8, f.height - 8), attrib, font=small, anchor="rd")
     draw.rectangle((bb[0] - 4, bb[1] - 2, bb[2] + 4, bb[3] + 2), fill=(255, 255, 255, 200))
     draw.text((f.width - 8, f.height - 8), attrib, fill=(0, 0, 0, 255), font=small, anchor="rd")
-    metadata = None
+    metadata = PngInfo()
+    texts = dict(meta or {})
     if history:
         caption = "\n".join(history.lines())
         label = _font(max(14, f.width // 80))
         box = draw.multiline_textbbox((16, 13), caption, font=label, spacing=4)
         draw.rectangle((8, 6, box[2] + 8, box[3] + 7), fill=(255, 255, 255, 238))
         draw.multiline_text((16, 13), caption, font=label, spacing=4, fill="black")
-        metadata = PngInfo()
-        metadata.add_itxt("Description", caption)
-        metadata.add_itxt("Source", f"{history.source}: {history.source_url}\n"
-                                    f"Dátumy snímkovania: GKÚ Bratislava, CC BY 4.0 ({history.dates_license})")
+        texts["Description"] = caption
+        texts["Source"] = "\n".join(x for x in (texts.get("Source"), f"{history.source}: {history.source_url}",
+                                                 f"Dátumy snímkovania: GKÚ Bratislava, CC BY 4.0 ({history.dates_license})")
+                                    if x)
+    for key, value in texts.items():
+        metadata.add_itxt(key, value)
     out = Image.alpha_composite(bg, overlay).convert("RGB")
     buf = io.BytesIO()
     out.save(buf, "PNG", optimize=True, pnginfo=metadata)

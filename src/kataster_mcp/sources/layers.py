@@ -12,8 +12,9 @@ from dataclasses import dataclass
 from shapely.geometry import Point
 
 from .. import geo
+from ..cache import DAY, parser_version
 from ..envelope import KatasterError
-from . import dmr, eskn, kn_wms, pu, zbgis
+from . import dmr, eskn, geologia, kn_wms, pasma, pu, susedia, upn, voda, zbgis
 
 VUPOP = "https://portal.vupop.sk/arcgis/rest/services"
 BPEJ_URL = f"{VUPOP}/BPEJ/BPEJ_parametre_pro/MapServer"
@@ -411,6 +412,7 @@ class Layer:
     parcel_only: bool = False  # skipped for point queries unless asked for
     needs_store: bool = False  # fetch(http, t, store=cache) caches its own downloads
     warn: object = None  # optional data -> warning text or None, added to the envelope (also from cache)
+    autor: str | None = None  # attribution the provider's terms require, shown in zdroje
 
     def source(self, t: Target) -> tuple[str, str, bool]:
         return self.source_for(t) if self.source_for else (self.source_id, self.url, self.oficialny)
@@ -423,6 +425,48 @@ def _zu_source(t: Target) -> tuple[str, str, bool]:
     return kn_wms.SOURCE, kn_wms.URL, True
 
 
+ZU_PARSERS = (kn_wms, eskn.parse_identify)  # whole module: constants count too
+ZU_TTL_DAYS = 90
+
+
+def _built_up_cached(t: Target, store) -> dict | None:
+    """Built-up area of the parcel from the zastavane_uzemie layer's cache (same key and version), else None."""
+    if store is None:
+        return None
+    source_id, _url, _ofic = _zu_source(t)
+    hit = store.get(source_id, parser_version(*ZU_PARSERS), f"zastavane_uzemie|{t.ku_kod}_{t.cislo}.{t.register}",
+                    ZU_TTL_DAYS * DAY)
+    return hit[0] if hit is not None else None
+
+
+async def siete(http, t: Target, store=None) -> dict:
+    """Line objects and protection zones (ZBGIS) with neighbouring road parcels; one ESKN identify per parcel,
+    which also gives the built-up area for the road zones when the layer cache does not have it."""
+    try:
+        nb = await susedia.susedia(http, t)
+    except KatasterError as e:
+        nb = {"chyba": {"typ": e.kind, "sprava": e.message}}
+
+    async def built_up():
+        hit = _built_up_cached(t, store)
+        if hit is not None:
+            return hit
+        code = nb.get("poloha_zu_kod")
+        if code is None:
+            raise KatasterError("unavailable", "built-up area not known (ESKN identify gave no position)")
+        return kn_wms.zu_result(code, "ESKN identify (envelope), unofficial")
+
+    out = await zbgis.siete(http, t, built_up=built_up)
+    out["susedia"] = nb
+    return out
+
+
+def siete_warnings(d: dict):
+    msgs = [m for m in (zbgis.warnings(d),) if m]
+    msgs += susedia.warnings(d.get("susedia") or {})
+    return " ".join(msgs) or None
+
+
 LAYERS = {
     "bpej": Layer(bpej, (parse_bpej, _merge_by, _share_and_area), "vupop_bpej", BPEJ_URL, False, 90),
     "hodnota": Layer(value, (parse_value, _merge_by, _share_and_area), "vupop_hodnota", VALUE_URL, False, 90),
@@ -431,9 +475,8 @@ LAYERS = {
     "zaplavy": Layer(floods, (parse_floods,), "svp_mpo", SVP_URL, False, 180),
     "ochrana": Layer(protection, (parse_sop, sop_params), "sopsr_wfs", SOP_URL, False, 180),
     "vyska": Layer(elevation, (parse_dmr, dmr_params), "zbgis_dmr", DMR_URL, False, 365),
-    "zastavane_uzemie": Layer(kn_wms.zastavane_uzemie,
-                              (kn_wms, eskn.parse_identify),  # whole module: constants count too
-                              kn_wms.SOURCE, kn_wms.URL, False, 90, oficialny=False, source_for=_zu_source),
+    "zastavane_uzemie": Layer(kn_wms.zastavane_uzemie, ZU_PARSERS,
+                              kn_wms.SOURCE, kn_wms.URL, False, ZU_TTL_DAYS, oficialny=False, source_for=_zu_source),
     "tarchy": Layer(kn_wms.tarchy,
                     (kn_wms,),
                     "kn_wms_tarchy", kn_wms.URL, False, 30, oficialny=False, parcel_only=True,
@@ -442,7 +485,12 @@ LAYERS = {
                               parcel_only=True, needs_store=True, warn=lambda d: pu.WARNING),
     "les": Layer(forest, (parse_forest, _share_and_area, _merge_by, _txt, _codelist, identify_params), "nlc_les", NLC_JPRL_URL,
                  False, 30, warn=lambda d: d.get("varovanie")),
-    "siete": Layer(zbgis.siete, (zbgis,), zbgis.SOURCE, zbgis.URL, False, 90, parcel_only=True, warn=zbgis.warnings),
+    "siete": Layer(siete, (zbgis, pasma, susedia, siete, _built_up_cached, siete_warnings), zbgis.SOURCE, zbgis.URL,
+                   False, 90, parcel_only=True, needs_store=True, warn=siete_warnings),
+    "upn": Layer(upn.upn, (upn,), upn.SOURCE, upn.UUPV_WFS, False, 30, warn=upn.warnings),
+    "voda": Layer(voda.voda, (voda,), voda.SOURCE, voda.URL, False, 90),
+    "geologia": Layer(geologia.geologia, (geologia, identify_params, _share_and_area), geologia.SOURCE, geologia.BASE,
+                      False, 90, autor=geologia.AUTHOR),
     "sklon": Layer(dmr.sklon, (dmr, elevation, parse_dmr, dmr_params), dmr.SOURCE, dmr.URL, False, 365,
                    parcel_only=True, warn=lambda d: d.get("varovanie")),
 }

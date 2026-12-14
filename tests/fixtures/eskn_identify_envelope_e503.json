@@ -1,0 +1,849 @@
+{
+"results": [
+{
+"layerId": 0,
+"layerName": "KNGISOWN.KN_PARCELS_C",
+"displayFieldName": "PROTECTED_PROPERTIES_NAME_LIST",
+"value": "1068682833",
+"attributes": {
+"ID": "1068682833",
+"PARCEL_NUMBER": "809/1",
+"PARCEL_NUMBER_LABEL": "809/1",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "7",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 0,
+"layerName": "KNGISOWN.KN_PARCELS_C",
+"displayFieldName": "PROTECTED_PROPERTIES_NAME_LIST",
+"value": "Chránené vtáčie územie",
+"attributes": {
+"ID": "1068682401",
+"PARCEL_NUMBER": "794",
+"PARCEL_NUMBER_LABEL": "794",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "10",
+"PLOT_UTILISATION_ID": "37",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 0,
+"layerName": "KNGISOWN.KN_PARCELS_C",
+"displayFieldName": "PROTECTED_PROPERTIES_NAME_LIST",
+"value": "Chránené vtáčie územie",
+"attributes": {
+"ID": "1068682400",
+"PARCEL_NUMBER": "793",
+"PARCEL_NUMBER_LABEL": "793",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "7",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 0,
+"layerName": "KNGISOWN.KN_PARCELS_C",
+"displayFieldName": "PROTECTED_PROPERTIES_NAME_LIST",
+"value": "1068682445",
+"attributes": {
+"ID": "1068682445",
+"PARCEL_NUMBER": "855",
+"PARCEL_NUMBER_LABEL": "855",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "10",
+"PLOT_UTILISATION_ID": "22",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 0,
+"layerName": "KNGISOWN.KN_PARCELS_C",
+"displayFieldName": "PROTECTED_PROPERTIES_NAME_LIST",
+"value": "1068682960",
+"attributes": {
+"ID": "1068682960",
+"PARCEL_NUMBER": "854/3",
+"PARCEL_NUMBER_LABEL": "854/3",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "9",
+"PLOT_UTILISATION_ID": "22",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 0,
+"layerName": "KNGISOWN.KN_PARCELS_C",
+"displayFieldName": "PROTECTED_PROPERTIES_NAME_LIST",
+"value": "1068682414",
+"attributes": {
+"ID": "1068682414",
+"PARCEL_NUMBER": "810",
+"PARCEL_NUMBER_LABEL": "810",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "7",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 0,
+"layerName": "KNGISOWN.KN_PARCELS_C",
+"displayFieldName": "PROTECTED_PROPERTIES_NAME_LIST",
+"value": "Chránené vtáčie územie",
+"attributes": {
+"ID": "1068682413",
+"PARCEL_NUMBER": "807",
+"PARCEL_NUMBER_LABEL": "807",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "7",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 1,
+"layerName": "KNGISOWN.KN_PARCELS_C",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "809/1",
+"attributes": {
+"ID": "1068682833",
+"PARCEL_NUMBER": "809/1",
+"PARCEL_NUMBER_LABEL": "809/1",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "7",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 1,
+"layerName": "KNGISOWN.KN_PARCELS_C",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "794",
+"attributes": {
+"ID": "1068682401",
+"PARCEL_NUMBER": "794",
+"PARCEL_NUMBER_LABEL": "794",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "10",
+"PLOT_UTILISATION_ID": "37",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 1,
+"layerName": "KNGISOWN.KN_PARCELS_C",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "793",
+"attributes": {
+"ID": "1068682400",
+"PARCEL_NUMBER": "793",
+"PARCEL_NUMBER_LABEL": "793",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "7",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 1,
+"layerName": "KNGISOWN.KN_PARCELS_C",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "855",
+"attributes": {
+"ID": "1068682445",
+"PARCEL_NUMBER": "855",
+"PARCEL_NUMBER_LABEL": "855",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "10",
+"PLOT_UTILISATION_ID": "22",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 1,
+"layerName": "KNGISOWN.KN_PARCELS_C",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "854/3",
+"attributes": {
+"ID": "1068682960",
+"PARCEL_NUMBER": "854/3",
+"PARCEL_NUMBER_LABEL": "854/3",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "9",
+"PLOT_UTILISATION_ID": "22",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 1,
+"layerName": "KNGISOWN.KN_PARCELS_C",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "810",
+"attributes": {
+"ID": "1068682414",
+"PARCEL_NUMBER": "810",
+"PARCEL_NUMBER_LABEL": "810",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "7",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 1,
+"layerName": "KNGISOWN.KN_PARCELS_C",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "807",
+"attributes": {
+"ID": "1068682413",
+"PARCEL_NUMBER": "807",
+"PARCEL_NUMBER_LABEL": "807",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "7",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 2,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "501",
+"attributes": {
+"ID": "1068687490",
+"PARCEL_NUMBER": "501",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "1",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 2,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "102/1",
+"attributes": {
+"ID": "1068686962",
+"PARCEL_NUMBER": "102/1",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 2,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "482/2",
+"attributes": {
+"ID": "1068686966",
+"PARCEL_NUMBER": "482/2",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 2,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "508",
+"attributes": {
+"ID": "1068686967",
+"PARCEL_NUMBER": "508",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "1",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 2,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "497/2",
+"attributes": {
+"ID": "1068688141",
+"PARCEL_NUMBER": "497/2",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 2,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "502",
+"attributes": {
+"ID": "1068687161",
+"PARCEL_NUMBER": "502",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 2,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "503",
+"attributes": {
+"ID": "1068687162",
+"PARCEL_NUMBER": "503",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 2,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "2354",
+"attributes": {
+"ID": "1068686847",
+"PARCEL_NUMBER": "2354",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "10",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 2,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "579",
+"attributes": {
+"ID": "1068687503",
+"PARCEL_NUMBER": "579",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 2,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "507",
+"attributes": {
+"ID": "1068687165",
+"PARCEL_NUMBER": "507",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 2,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "104/1",
+"attributes": {
+"ID": "1068687049",
+"PARCEL_NUMBER": "104/1",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 2,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "500",
+"attributes": {
+"ID": "1068687489",
+"PARCEL_NUMBER": "500",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 2,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "580",
+"attributes": {
+"ID": "1068687504",
+"PARCEL_NUMBER": "580",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "1",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 2,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "506",
+"attributes": {
+"ID": "1068687164",
+"PARCEL_NUMBER": "506",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 2,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "103",
+"attributes": {
+"ID": "1068687048",
+"PARCEL_NUMBER": "103",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 2,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "505",
+"attributes": {
+"ID": "1068686680",
+"PARCEL_NUMBER": "505",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "1",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 2,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "504",
+"attributes": {
+"ID": "1068687163",
+"PARCEL_NUMBER": "504",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 2,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "499",
+"attributes": {
+"ID": "1068687417",
+"PARCEL_NUMBER": "499",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "1",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 2,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "496/2",
+"attributes": {
+"ID": "1068688080",
+"PARCEL_NUMBER": "496/2",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 2,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "496/1",
+"attributes": {
+"ID": "1068688079",
+"PARCEL_NUMBER": "496/1",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 2,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "497/1",
+"attributes": {
+"ID": "1068688140",
+"PARCEL_NUMBER": "497/1",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 3,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "501",
+"attributes": {
+"ID": "1068687490",
+"PARCEL_NUMBER": "501",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "1",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 3,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "102/1",
+"attributes": {
+"ID": "1068686962",
+"PARCEL_NUMBER": "102/1",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 3,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "482/2",
+"attributes": {
+"ID": "1068686966",
+"PARCEL_NUMBER": "482/2",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 3,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "508",
+"attributes": {
+"ID": "1068686967",
+"PARCEL_NUMBER": "508",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "1",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 3,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "497/2",
+"attributes": {
+"ID": "1068688141",
+"PARCEL_NUMBER": "497/2",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 3,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "502",
+"attributes": {
+"ID": "1068687161",
+"PARCEL_NUMBER": "502",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 3,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "503",
+"attributes": {
+"ID": "1068687162",
+"PARCEL_NUMBER": "503",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 3,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "2354",
+"attributes": {
+"ID": "1068686847",
+"PARCEL_NUMBER": "2354",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "10",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 3,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "579",
+"attributes": {
+"ID": "1068687503",
+"PARCEL_NUMBER": "579",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 3,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "507",
+"attributes": {
+"ID": "1068687165",
+"PARCEL_NUMBER": "507",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 3,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "104/1",
+"attributes": {
+"ID": "1068687049",
+"PARCEL_NUMBER": "104/1",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 3,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "500",
+"attributes": {
+"ID": "1068687489",
+"PARCEL_NUMBER": "500",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 3,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "580",
+"attributes": {
+"ID": "1068687504",
+"PARCEL_NUMBER": "580",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "1",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 3,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "506",
+"attributes": {
+"ID": "1068687164",
+"PARCEL_NUMBER": "506",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 3,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "103",
+"attributes": {
+"ID": "1068687048",
+"PARCEL_NUMBER": "103",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 3,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "505",
+"attributes": {
+"ID": "1068686680",
+"PARCEL_NUMBER": "505",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "1",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 3,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "504",
+"attributes": {
+"ID": "1068687163",
+"PARCEL_NUMBER": "504",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 3,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "499",
+"attributes": {
+"ID": "1068687417",
+"PARCEL_NUMBER": "499",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "1",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 3,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "496/2",
+"attributes": {
+"ID": "1068688080",
+"PARCEL_NUMBER": "496/2",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 3,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "496/1",
+"attributes": {
+"ID": "1068688079",
+"PARCEL_NUMBER": "496/1",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 3,
+"layerName": "KNGISOWN.KN_PARCELS_E",
+"displayFieldName": "PARCEL_NUMBER",
+"value": "497/1",
+"attributes": {
+"ID": "1068688140",
+"PARCEL_NUMBER": "497/1",
+"CADASTRAL_UNIT_ID": "3422",
+"NATURE_OF_LAND_USE_ID": "6",
+"PLOT_UTILISATION_ID": "-1",
+"PLOT_LOCALIZATION_ID": "2"
+}
+},
+{
+"layerId": 4,
+"layerName": "KNGISOWN.KN_C_STATE",
+"displayFieldName": "STATE_NAME",
+"value": "Slovenská republika",
+"attributes": {
+"ID": "1"
+}
+},
+{
+"layerId": 5,
+"layerName": "KNGISOWN.KN_C_REGIONS",
+"displayFieldName": "REGION_NAME",
+"value": "Žilinský kraj",
+"attributes": {
+"ID": "5"
+}
+},
+{
+"layerId": 6,
+"layerName": "KNGISOWN.KN_C_DISTRICTS",
+"displayFieldName": "DISTRICT_NAME",
+"value": "Dolný Kubín",
+"attributes": {
+"ID": "34"
+}
+},
+{
+"layerId": 7,
+"layerName": "KNGISOWN.KN_C_MUNICIPALITIES",
+"displayFieldName": "MUNICIPALITY_NAME",
+"value": "Vyšný Kubín",
+"attributes": {
+"ID": "2804"
+}
+},
+{
+"layerId": 8,
+"layerName": "KNGISOWN.KN_C_CADASTRAL_UNITS",
+"displayFieldName": "CADASTRAL_UNIT_NAME",
+"value": "Vyšný Kubín",
+"attributes": {
+"ID": "3422",
+"CADASTRAL_UNIT_CODE": "871541",
+"CADASTRAL_UNIT_NAME": "Vyšný Kubín"
+}
+}
+]
+}
