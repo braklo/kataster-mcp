@@ -47,6 +47,14 @@ def test_zastavane_uzemie_c_both_codes():
     assert e.value.kind == "not_found"
 
 
+def test_zastavane_uzemie_c_renamed_fields_2026_12():
+    """KN WMS renamed 'Kód/Názov polohy v zastavanom území' to 'Kód/Názov umiestnenia pozemku' (seen 2026-12-19)."""
+    renamed = GFI_E503.replace("polohy v zastavanom území", "umiestnenia pozemku")
+    assert "umiestnenia pozemku" in renamed
+    out = kn_wms.parse_zu_c(kn_wms.parse_gfi(renamed), "807")
+    assert (out["v_zastavanom_uzemi"], out["kod"]) == (False, "2") and out["nazov"]
+
+
 def test_tiles_cover_bbox_and_limit():
     tiles = kn_wms._tiles((0, 0, 1000, 300))  # 2500 x 750 px -> 2 tiles
     assert len(tiles) == 2 and all(w <= kn_wms.MAX_SIDE and h <= kn_wms.MAX_SIDE for _, w, h, _, _ in tiles)

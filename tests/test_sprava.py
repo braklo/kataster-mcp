@@ -104,3 +104,27 @@ async def test_markdown_with_owners_is_private_file(tmp_path):
         assert stat.S_IMODE(path.stat().st_mode) == 0o600
     assert "FIKTÍVNY Vlastník" in d["text"] and "Trvalý trávny porast" in d["text"]
     assert any("Map not drawn" in w for w in out["varovania"]) and any("out_dir was ignored" in w for w in out["varovania"])
+
+
+def test_failed_layer_reason_is_slovak_and_english_stays_for_the_model():
+    en = ("VÚPOP soil portal (portal.vupop.sk) did not answer. Check your internet connection; if it works, the "
+          "outage is on the provider's side and most likely temporary; try again later.")
+    items = sprava.constraints({"bpej": {"chyba": {"typ": "unavailable", "sprava": en}}})
+    item = next(i for i in items if i["tema"] == "Chránená pôda")
+    assert item["stav"] == sprava.UNKNOWN and item["chyba"] == en
+    assert item["text"].startswith("Zdroj neodpovedal (portal.vupop.sk)") and "Check" not in item["text"]
+    assert sprava.reason({"typ": "unavailable", "sprava": "X (ags.geology.sk) did not answer. The error is on the "
+                          "provider's side"}) == "Zdroj neodpovedal (ags.geology.sk), pravdepodobne výpadok u poskytovateľa."
+    assert sprava.reason({"typ": "blocked", "sprava": "blocked"}).startswith("Zdroj dočasne obmedzil prístup")
+    assert sprava.reason(None) == "Vrstva nebola dostupná."
+    assert "nezistené" not in item["text"] and "(" not in sprava.reason({"typ": "limit_reached", "sprava": "x"})
+
+
+def test_outside_built_up_area_explains_1990_boundary_and_land_use_plan():
+    out = {"v_zastavanom_uzemi": False, "nazov": "mimo zastavaného územia obce"}
+    rows = dict(sprava.facts(PARCEL, {"zastavane_uzemie": out}, None, None))
+    assert rows["Umiestnenie"].startswith("mimo zastavaného územia obce. ")
+    assert "1. 1. 1990" in rows["Umiestnenie"] and "200/2022" in rows["Umiestnenie"]
+    inside = {"v_zastavanom_uzemi": True, "nazov": "v zastavanom území obce"}
+    assert dict(sprava.facts(PARCEL, {"zastavane_uzemie": inside}, None, None))["Umiestnenie"] == "v zastavanom území obce"
+    assert dict(sprava.facts(PARCEL, {}, None, None))["Umiestnenie"] == sprava.UNKNOWN

@@ -2,12 +2,14 @@
 
 import copy
 import json
+import math
 
 import httpx
 import pytest
 
 from kataster_mcp.policy import PUBLIC_POLICY, RA_HOST
 from kataster_mcp.server import create_server
+from kataster_mcp.adresa import NEAR_M, boundary_distance_m
 from kataster_mcp.sources import ra
 from test_core import FIX, FakeTime, _call, _mock_http
 
@@ -69,6 +71,17 @@ async def test_single_candidate_goes_straight_to_parcel(tmp_path):
     calls = []
     out = (await _call(_server(tmp_path, calls, one), "kataster_adresa", {"adresa": "Pribinova 2 Bratislava"}))["data"]
     assert out["parcely"][0]["cislo"] == "9179/3" and out["adresa"]["obec"] == "Bratislava-Staré Mesto"
+    assert out["parcely"][0]["vzdialenost_od_hranice_m"] > 0
+
+
+def test_boundary_distance_and_warning_threshold():
+    square = {"type": "Polygon", "coordinates": [[[19.0, 49.0], [19.001, 49.0], [19.001, 49.001], [19.0, 49.001],
+                                                  [19.0, 49.0]]]}
+    lon = 19.0 + 0.5 / (111320.0 * math.cos(math.radians(49.0005)))  # 0.5 m east of the western edge
+    d = boundary_distance_m({"geometria": square}, 49.0005, lon)
+    assert 0.45 < d < 0.55 and d < NEAR_M
+    assert boundary_distance_m({"geometria": square}, 49.0005, 19.0005) > 30
+    assert boundary_distance_m({}, 49.0, 19.0) is None
 
 
 @pytest.mark.anyio

@@ -121,11 +121,13 @@ def parse_zu_c(rows: list[dict], cislo: str | None) -> dict:
         raise KatasterError("not_found", "Cadastral map WMS shows no parcel C at the reference point.",
                             coverage="KN WMS layer 5 GetFeatureInfo at the WFS referencePoint")
     p = parcels[0]
-    kod = p.get("Kód polohy v zastavanom území")
+    # field names as of 2026-12 ("umiestnenia pozemku"), earlier "polohy v zastavanom území"
+    kod = p.get("Kód umiestnenia pozemku", p.get("Kód polohy v zastavanom území"))
+    nazov = p.get("Názov umiestnenia pozemku", p.get("Názov polohy v zastavanom území"))
     out = zu_result(kod, "KN WMS, parcel C")
     out["parcela_c"] = p["Číslo parcely registra C"]
-    if kod is not None and p.get("Názov polohy v zastavanom území"):
-        out["nazov"] = p["Názov polohy v zastavanom území"]
+    if kod is not None and nazov:
+        out["nazov"] = nazov
     return out
 
 

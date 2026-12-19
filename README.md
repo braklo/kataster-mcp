@@ -189,6 +189,7 @@ pôdy, Národné lesnícke centrum, Ministerstvo pôdohospodárstva a rozvoja vi
 (CC BY 4.0), Štátny geologický ústav Dionýza Štúra (© ŠGÚDŠ), Úrad pre územné plánovanie a výstavbu SR (digitálne
 územné plány obcí pod CC BY-NC 4.0, teda nie na komerčné použitie), Bratislavský a Banskobystrický samosprávny kraj
 (územné plány regiónov, CC BY 4.0). Podmienky ich použitia platia aj pri použití cez tento server; zdroj uvádzajte.
+Údaje vrstvy `upn` z digitálnych územných plánov obcí (ÚÚPV) sú pod licenciou CC BY-NC 4.0 a táto licencia platí pre ne aj vo výstupe servera a v exporte; licencia MIT sa vzťahuje len na kód.
 
 ## Stav
 

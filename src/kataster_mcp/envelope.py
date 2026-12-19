@@ -11,6 +11,8 @@ from typing import Any
 
 from mcp.server.mcpserver.exceptions import ToolError
 
+from .licencie import licence
+
 ERROR_KINDS = {
     "blocked",
     "captcha_required",
@@ -46,7 +48,8 @@ class Envelope:
 
     def source(self, id: str, url: str, *, oficialny: bool, z_cache: bool, cas: str | None = None,
                autor: str | None = None) -> None:
-        entry = {"id": id, "url": url, "oficialny": oficialny, "cas": cas or now_iso(), "z_cache": z_cache}
+        entry = {"id": id, "url": url, "oficialny": oficialny, "cas": cas or now_iso(), "z_cache": z_cache,
+                 "licencia": licence(id)}
         if autor:
             entry["autor"] = autor  # attribution the provider's terms require
         if entry not in self.zdroje:

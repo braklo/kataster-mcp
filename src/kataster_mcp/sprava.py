@@ -10,6 +10,7 @@ with owner-only permissions and '_osobne-udaje' in its name.
 import base64
 import json
 import os
+import re
 import time
 from html import escape
 from pathlib import Path
@@ -28,6 +29,9 @@ DISCLAIMER = ("Informatívny súhrn z verejných a neoficiálnych zdrojov. Nejde
               "stanovisko úradu; záväzné údaje dáva kataster, stavebný úrad a dotknuté orgány.")
 PRINT_NOTE = "PDF: v prehliadači Ctrl+P → Uložiť ako PDF."
 FOUND, NONE, UNKNOWN = "zistené", "bez záznamu", "nezistené"
+OUTSIDE_NOTE = ("Hranica zastavaného územia v katastri je stav k 1. 1. 1990 (§ 29e ods. 2 zákona 220/2004 Z. z.); "
+                "platnú hranicu pre stavbu určuje územný plán obce (§ 22 ods. 3 písm. a) zákona 200/2022 Z. z.).")
+_HOST = re.compile(r"\(([a-z0-9-]+(?:\.[a-z0-9-]+)+)\)", re.IGNORECASE)
 AREA_KIND = {"CHVÚ": "chránené vtáčie územie (Natura 2000)", "ÚEV": "územie európskeho významu (Natura 2000)",
              "VCHÚ": "veľkoplošné chránené územie (národný park, CHKO)", "MCHÚ": "maloplošné chránené územie"}
 
@@ -45,6 +49,32 @@ def _item(tema: str, stav: str, text: str, zdroj: str) -> dict:
     return {"tema": tema, "stav": stav, "text": text, "zdroj": zdroj}
 
 
+def reason(chyba: dict | None) -> str:
+    """Short Slovak reason for a failed layer, from the error kind and the provider's host; the English message
+    of the error stays in the item's `chyba` for the model."""
+    if not chyba:
+        return "Vrstva nebola dostupná."
+    msg = chyba.get("sprava") or ""
+    m = _HOST.search(msg)
+    host = f" ({m.group(1)})" if m else ""
+    kind = chyba.get("typ")
+    if kind == "unavailable":
+        if "request may be invalid" in msg:
+            return f"Zdroj vrátil chybu{host}; príčina môže byť v dotaze alebo u poskytovateľa."
+        if "internet connection" in msg:
+            return f"Zdroj neodpovedal{host}; over pripojenie, inak je to pravdepodobne výpadok u poskytovateľa."
+        return f"Zdroj neodpovedal{host}, pravdepodobne výpadok u poskytovateľa."
+    return {
+        "blocked": f"Zdroj dočasne obmedzil prístup{host}; skús neskôr.",
+        "captcha_required": f"Zdroj vyžaduje overenie v prehliadači (CAPTCHA){host}.",
+        "limit_reached": "Denný limit dotazov je vyčerpaný.",
+        "parser_drift": f"Zdroj vrátil odpoveď v nečakanom tvare{host}; server treba upraviť.",
+        "not_found": f"Zdroj pre parcelu nevrátil údaje{host}.",
+        "invalid_input": "Dotaz na zdroj nebol platný.",
+        "ambiguous": f"Odpoveď zdroja nie je jednoznačná{host}.",
+    }.get(kind, f"Zdroj zlyhal{host}.")
+
+
 def constraints(v: dict) -> list[dict]:
     """Findings per topic from the layer results; a failed layer is 'nezistené' with its reason."""
     out: list[dict] = []
@@ -52,8 +82,11 @@ def constraints(v: dict) -> list[dict]:
     def failed(name: str, tema: str, src: str) -> bool:
         d = v.get(name)
         if d is None or "chyba" in d:
-            why = (d or {}).get("chyba", {}).get("sprava", "vrstva nebola dostupná")
-            out.append(_item(tema, UNKNOWN, f"Zdroj neodpovedal alebo zlyhal: {why}", src))
+            err = (d or {}).get("chyba")
+            item = _item(tema, UNKNOWN, reason(err), src)
+            if err and err.get("sprava"):
+                item["chyba"] = err["sprava"]  # the provider's message for the model (English)
+            out.append(item)
             return True
         return False
 
@@ -170,7 +203,8 @@ def facts(parcel: dict, v: dict, lv_row: dict | None, owners: dict | None) -> li
         ("Výmera", f"{parcel.get('vymera_m2')} m² (INSPIRE WFS)"),
         ("Druh pozemku", druh or f"{UNKNOWN}: je na LV alebo v detaile parcely (importuj LV cez kataster_lv, "
                                  "alebo vyžiadaj vlastníkov)"),
-        ("Umiestnenie", zu.get("nazov") or f"{UNKNOWN}"),
+        ("Umiestnenie", (f"{zu['nazov']}. {OUTSIDE_NOTE}" if zu.get("v_zastavanom_uzemi") is False
+                         else zu["nazov"]) if zu.get("nazov") else UNKNOWN),
         ("BPEJ", ", ".join(f"{b['bpej']} (skupina {b.get('skupina_kvality')}, {round(b.get('podiel', 0) * 100)} %)"
                            for b in bpej) or UNKNOWN),
         ("Sklon", f"{sk['sklon_celkovy_pct']} % ({sk.get('smer_klesania', {}).get('smer', '')}), výšky "

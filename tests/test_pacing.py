@@ -78,6 +78,17 @@ def wait_for(path: Path, timeout=20.0):
         time.sleep(0.01)
 
 
+def first_line(path: Path, timeout=20.0) -> str:
+    """The child opens the file before it writes: wait for a whole line, not just for the file."""
+    end = time.time() + timeout
+    while True:
+        text = path.read_text() if path.exists() else ""
+        if "\n" in text:
+            return text.split("\n", 1)[0]
+        assert time.time() < end, f"{path.name} has no complete line"
+        time.sleep(0.01)
+
+
 def rows(*logs):
     return sorted((json.loads(line) for log in logs for line in log.read_text().splitlines()), key=lambda r: r[2])
 
@@ -126,8 +137,7 @@ def test_process_killed_during_a_request_still_counts_for_the_pause(tmp_path):
     pause = 5.0  # well above process start-up time, also on slow CI runners
     holder, _ = spawn(tmp_path, "inflight", "kataster.skgeodesy.sk", busy=60.0, pause=pause)
     (tmp_path / "go").touch()
-    wait_for(tmp_path / "inflight.log.started")
-    sent = float((tmp_path / "inflight.log.started").read_text().split()[0])
+    sent = float(first_line(tmp_path / "inflight.log.started"))
     holder.kill()  # SIGKILL on POSIX, TerminateProcess on Windows: no cleanup in the dying process
     holder.wait(10)
     other, log = spawn(tmp_path, "after", "kataster.skgeodesy.sk", pause=pause)

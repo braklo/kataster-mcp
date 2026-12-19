@@ -13,6 +13,7 @@ import json
 
 from .. import geo
 from ..envelope import KatasterError, now_iso
+from ..licencie import licence
 from . import eskn, wfs
 
 ROAD_CODE = "22"
@@ -111,8 +112,10 @@ async def susedia(http, t) -> dict:
         raise KatasterError("parser_drift", f"ESKN identify (envelope) response changed: {e}") from e
     out = summarize(own, shared, ident)
     now = now_iso()
-    out["zdroje"] = [{"id": eskn.SOURCE_IDENTIFY, "url": eskn.IDENTIFY_URL, "oficialny": False, "cas": now},
-                     {"id": wfs.SOURCE_ID, "url": wfs.BASE, "oficialny": True, "cas": now}]
+    out["zdroje"] = [{"id": eskn.SOURCE_IDENTIFY, "url": eskn.IDENTIFY_URL, "oficialny": False, "cas": now,
+                      "licencia": licence(eskn.SOURCE_IDENTIFY)},
+                     {"id": wfs.SOURCE_ID, "url": wfs.BASE, "oficialny": True, "cas": now,
+                      "licencia": licence(wfs.SOURCE_ID)}]
     return out
 
 

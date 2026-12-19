@@ -79,6 +79,8 @@ async def test_rectangle_counts_then_downloads_and_writes_files(tmp_path):
     assert [r["cislo"] for r in rows] == ["503", "998"] and rows[0]["vymera_m2"] == "1286"
     gj = json.loads(Path(out["subory"]["geojson"]).read_text(encoding="utf-8"))
     assert len(gj["features"]) == 2
+    assert rows[0]["licencia"] == "CC BY 4.0" and rows[0]["zdroj"] == "ÚGKK INSPIRE WFS"
+    assert {z["licencia"] for z in gj["metadata"]["zdroje"]} == {"CC BY 4.0"}
 
 
 @pytest.mark.anyio

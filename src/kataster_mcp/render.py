@@ -282,8 +282,11 @@ def feature(p: dict) -> dict:
     return {"type": "Feature", "properties": props, "geometry": p["geometria"]}
 
 
-def geojson(parcels: list[dict]) -> str:
-    return json.dumps({"type": "FeatureCollection", "features": [feature(p) for p in parcels]}, ensure_ascii=False)
+def geojson(parcels: list[dict], metadata: dict | None = None) -> str:
+    doc = {"type": "FeatureCollection", "features": [feature(p) for p in parcels]}
+    if metadata:
+        doc["metadata"] = metadata  # a foreign member (RFC 7946 6.1): sources with time and licence
+    return json.dumps(doc, ensure_ascii=False)
 
 
 def kml(parcels: list[dict], shapes: list) -> str:

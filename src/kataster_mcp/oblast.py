@@ -20,13 +20,16 @@ from shapely.geometry import box, shape
 from . import render
 from .cache import restrict, ts_iso
 from .envelope import Envelope, KatasterError
+from .licencie import licence
 from .sources import wfs
 
 MAX_AREA_KM2 = 4.0
 MAX_PARCELS = 5000
 MAX_CSV = 100
 PAGE = 1000
-CSV_FIELDS = ("register", "cislo", "ku_kod", "ku_nazov", "vymera_m2", "lat", "lon", "oznacenie", "platne_od")
+CSV_FIELDS = ("register", "cislo", "ku_kod", "ku_nazov", "vymera_m2", "lat", "lon", "oznacenie", "platne_od",
+              "zdroj", "licencia")
+SOURCE_NAME = "ÚGKK INSPIRE WFS"
 
 
 def area_km2(bounds: tuple[float, float, float, float]) -> float:
@@ -60,7 +63,8 @@ def _csv_text(parcels: list[dict]) -> str:
     w.writeheader()
     for p in parcels:
         rp = p.get("referencny_bod") or {}
-        w.writerow({**p, "lat": rp.get("lat"), "lon": rp.get("lon")})
+        w.writerow({**p, "lat": rp.get("lat"), "lon": rp.get("lon"), "zdroj": SOURCE_NAME,
+                    "licencia": licence(wfs.SOURCE_ID)})
     return buf.getvalue()
 
 
@@ -142,7 +146,8 @@ def register(mcp, app) -> None:
             directory.mkdir(parents=True, exist_ok=True)
             base = f"oblast_{time.strftime('%Y%m%d-%H%M%S')}"
             files = {"geojson": directory / f"{base}.geojson", "csv": directory / f"{base}.csv"}
-            files["geojson"].write_text(render.geojson(found), encoding="utf-8")
+            meta = {"zdroje": env.zdroje, "poznamka": "Licencia MIT platí len pre kód servera, nie pre údaje."}
+            files["geojson"].write_text(render.geojson(found, meta), encoding="utf-8")
             files["csv"].write_text(_csv_text(found), encoding="utf-8")
             for f in files.values():
                 restrict(f, 0o644)
