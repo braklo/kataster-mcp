@@ -143,7 +143,9 @@ def test_process_killed_during_a_request_still_counts_for_the_pause(tmp_path):
     other, log = spawn(tmp_path, "after", "kataster.skgeodesy.sk", pause=pause)
     assert other.wait(30) == 0
     started = rows(log)[0][2]
-    assert started - sent >= pause - 0.05, started - sent
+    # The pause runs from the time each process saves just before sending; the two saves need not take equally long
+    # (0.07 s was missing on Windows CI). Without the saved time the next process would start within about a second.
+    assert started - sent >= pause - 0.5, started - sent
 
 
 def test_block_seen_by_another_process(tmp_path):

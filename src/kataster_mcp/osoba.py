@@ -18,7 +18,7 @@ from . import ku as ku_mod
 from . import navod
 from .cache import PERSONAL_TTL, ts_iso
 from .envelope import Envelope, KatasterError
-from .lv import IMPORT, LV_VER, ku_code
+from .lv import IMPORT, LV_VER, buildings_differ, buildings_unread, ku_code, parcels_incomplete, part_c_notes, seal_notes
 
 NOT_SUPIS = ("This overview is assembled only from the LVs you imported. It is not an LV extract and not the "
              "list of a person's property (súpis nehnuteľností) that the cadastral office issues; LVs you did not "
@@ -77,8 +77,15 @@ def imported(app) -> list[tuple[dict, float]]:
     return [(json.loads(d), ts) for d, ts in rows]
 
 
-def overview(app, want: list[str], date: str | None, ku_kod: str | None, ico: str | None) -> dict:
+def overview(app, want: list[str], date: str | None, ku_kod: str | None, ico: str | None) -> tuple[dict, list[str]]:
+    """(overview, warnings about LVs in it whose parcels or buildings may not be complete, and about their seals)."""
     people: dict[tuple, dict] = {}
+    parcels_of: set[tuple[str, str]] = set()  # LVs with incomplete parcels
+    buildings_of: set[tuple[str, str]] = set()  # LVs with unread buildings
+    counts_of: set[tuple[str, str]] = set()  # LVs that only state another number of buildings
+    seals_of: dict[tuple[str, str], list[str]] = {}
+    part_c_of: dict[tuple[str, str], tuple[str, dict]] = {}
+    previews: set[tuple[str, str]] = set()  # LVs whose document is not read for seals
     unclear: list[dict] = []
     stamps = []
     for row, ts in imported(app):
@@ -109,6 +116,16 @@ def overview(app, want: list[str], date: str | None, ku_kod: str | None, ico: st
                 "ostatni_spoluvlastnici": len(owners) - 1, "udaje_platne_k": head.get("Údaje platné k"),
                 "importovane": ts_iso(ts), "platne_do": ts_iso(ts + PERSONAL_TTL),
             }
+            if parcels_incomplete(data):
+                parcels_of.add((code, data["lv"]))
+            if buildings_unread(data):
+                buildings_of.add((code, data["lv"]))
+            elif buildings_differ(data):
+                counts_of.add((code, data["lv"]))
+            name = f"LV {data['lv']} (k.ú. {code})"
+            seals_of[(code, data["lv"])], part_c_of[(code, data["lv"])] = seal_notes(name, data), (name, data)
+            if data.get("plomby") is None:
+                previews.add((code, data["lv"]))
             if date and o.get("datum_narodenia") is None and not ico:
                 unclear.append({"meno": o.get("meno"), "adresa": o.get("adresa"), **entry})
                 continue
@@ -124,13 +141,24 @@ def overview(app, want: list[str], date: str | None, ku_kod: str | None, ico: st
         p["pocet_parciel"] = sum(len(e["parcely"]) for e in p["lv"])
         p["pocet_stavieb"] = sum(len(e["stavby"]) for e in p["lv"])
         p["vymera_podielom_spolu_m2"] = round(sum(e["vymera_podielom_m2"] or 0 for e in p["lv"]), 1)
+    notes = [f"{', '.join(f'LV {lv} (k.ú. {code})' for code, lv in sorted(which))}: {what}" for which, what in (
+        (parcels_of, "not all parcels were read, or the LV states another number of parcels than was read; "
+                     "the number of parcels and the total area may not be complete."),
+        (buildings_of, "some or all buildings were not read; the number of buildings may not be complete."),
+        (counts_of, "the LV states another number of buildings than was read; compare the buildings with the LV "
+                    "(it may count a building on several parcels in another way).")) if which]
+    notes += [note for key in sorted(seals_of) for note in seals_of[key]]
+    notes += part_c_notes([part_c_of[key] for key in sorted(part_c_of)])
+    if previews:
+        notes.append(f"{len(previews)} LV(s) in this overview were imported as an LV preview (Náhľad LV), which is not read "
+                     "for seals (plomba); check for seals in the extract (výpis z LV, kataster_lv).")
     return {
         "osoby": sorted(people.values(), key=lambda p: (p["datum_narodenia"] or "", p["meno"] or "")),
         "nejednoznacne": unclear,
         "importy": {"pocet_lv": len(stamps), "najstarsi": ts_iso(min(stamps)) if stamps else None,
                     "najnovsi": ts_iso(max(stamps)) if stamps else None,
                     "platne_do": ts_iso(min(stamps) + PERSONAL_TTL) if stamps else None},
-    }
+    }, notes
 
 
 def register(mcp, app) -> None:
@@ -181,10 +209,15 @@ def register(mcp, app) -> None:
         """Overview of a person's parcels from LVs imported with kataster_lv_import (no network request).
 
         Per LV: k.ú., parcels (register, number, area, land type), buildings (súpisné číslo, the parcel under
-        it, kind; lv_pozemku = the LV of the land when it is elsewhere), the person's share, the area by share,
+        it, kind; lv_pozemku = the LV of the land when it is elsewhere, several of them divided by commas), the person's share, the area by share,
         how many other co-owners (count only); bsm = joint property of spouses (the share belongs to both).
-        Totals per person. Without a date of birth, people with the same name are listed separately. Imports are
-        kept 7 days; when LVs are missing or expired, call kataster_lv_import again on the same folder. Not an LV extract and not the office's súpis nehnuteľností.
+        Totals per person. Without a date of birth, people with the same name are listed separately. A seal (plomba:
+        a pending land registry proceeding) marked on an LV of the person is a warning, and one more warning counts the
+        LVs imported as a preview, which is not read for seals; never report an LV as free of seals. When a preview
+        replaced an extract that had a seal, a warning says so with the date of that extract: not the current state. A warning
+        also tells the seal of a newer partial extract that was not stored; the overview has the data of the whole LV.
+        Imports are kept 7 days; when LVs are missing or expired, call kataster_lv_import again on the same folder. Not
+        an LV extract and not the office's súpis nehnuteľností.
         """
         env = Envelope()
         try:
@@ -194,7 +227,7 @@ def register(mcp, app) -> None:
                 raise KatasterError("invalid_input", "Give the surname and first name, or the legal person's name or IČO.")
             date = norm_date(datum_narodenia)
             ku_kod = ku_mod.resolve(ku)["kod"] if ku else None
-            out = overview(app, want, date, ku_kod, ico)
+            out, notes = overview(app, want, date, ku_kod, ico)
             env.source(IMPORT, "local cache (kataster_lv_import)", oficialny=False, z_cache=True)
             env.warn(NOT_SUPIS)
             if not out["importy"]["pocet_lv"]:
@@ -203,6 +236,8 @@ def register(mcp, app) -> None:
             else:
                 env.warn(f"Imports valid until {out['importy']['platne_do']} (kept 7 days); if LVs are missing, "
                          "call kataster_lv_import again on the same folder.")
+            for n in notes:
+                env.warn(n)
             if len(out["osoby"]) > 1:
                 env.warn(f"{len(out['osoby'])} different people match (namesakes); check date of birth and address, "
                          "or call again with datum_narodenia.")

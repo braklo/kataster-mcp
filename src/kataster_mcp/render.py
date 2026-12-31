@@ -16,6 +16,7 @@ from xml.sax.saxutils import escape as xml_escape
 from PIL import Image, ImageDraw, ImageFont
 from PIL.PngImagePlugin import PngInfo
 
+from . import geo
 from .envelope import KatasterError
 
 if TYPE_CHECKING:
@@ -38,7 +39,7 @@ DETAIL_CLUSTER_M = 250.0   # parcels whose joint extent fits in this many metres
 DETAIL_FINEST_M_PX = 0.05  # finer than the orthophoto is useful only for the cadastral map text
 DETAIL_GAIN = 2.0          # a crop is made only when it is at least this much sharper than the overview
 MAX_DETAILS = 8            # each crop costs one request per background source
-M_PER_DEG = 111320.0
+M_PER_DEG = 111320.0       # rounded: only decides which crops are made and how many pixels they have, never told as metres
 ATTRIBUTION = {
     "orto": "Ortofoto © GKÚ Bratislava, NLC",
     "kn": "Katastrálna mapa © ÚGKK SR",
@@ -73,7 +74,8 @@ class Frame:
 
     @property
     def metres_per_px(self) -> float:
-        return (self.maxx - self.minx) * self.k * M_PER_DEG / self.width
+        """Across the picture (east to west), like the scale bar."""
+        return (self.maxx - self.minx) * geo.degree_m((self.miny + self.maxy) / 2)[0] / self.width
 
     @property
     def bounds(self) -> list:

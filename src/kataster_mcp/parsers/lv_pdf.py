@@ -21,9 +21,11 @@ from . import lv as lv_html
 Y_TOL = 1.5
 HEADER_GAP = 30.0
 COL_TOL = 8.0
+NOTE_X_TOL = 1.5
 _SHARE = re.compile(r"^\d+\s*/\s*\d+$")
 _LABELS = ("Titul nadobudnutia:", "Iné údaje:", "Poznámky:", "Poznámka:")
 _STARTS = ("Titul nadobudnutia", "Iné údaje", "Poznámk", "Správca", "Nájomca", "Iná oprávnená osoba", "ČASŤ")
+_AFTER_NOTE = ("Legenda", "Parcely registra", "Stavby", "Právny vzťah", "Počet ", "Vchod (číslo)")  # not a wrapped note
 _PAGE_NO = re.compile(r"^\d+\s+(z|/|of)(\s+\d+)?$")  # "1 z", "1 / 3"; never "518/1" or a share "1/2"
 _DROP = re.compile(r"^(Strana|Str\.)\s*\d+(\s*(/|z)\s*\d+)?$")
 # Unit header of a block of flats (portal PDF 2026-11): a line of labels, the values below each label (by x), label
@@ -125,6 +127,15 @@ def _split_building_kind(cells: list[str], cols: list[tuple[float, str]]) -> lis
     return cells
 
 
+def _odd_row(line: list[dict], cols: list[tuple[float, str]]) -> bool:
+    """A line of a part A table that does not start with a number in the form 123 or 123/4: a digit opens one of the
+    first two columns (parcel number and area; súpisné číslo and parcel under the building). It is kept as a row of
+    the table, so that parse_rows can count it as not read. Without cols (the line would close the header) only the
+    first run decides: header titles never start with a digit."""
+    cells = _place(line, cols)[:2] if cols else [line[0]["t"]]
+    return len(line) > 1 and any(re.match(r"[0-9]", c) for c in cells)
+
+
 def rows_from_runs(runs: list[dict]) -> list[list[str]]:
     lines = _lines(runs)
     rows: list[list[str]] = []
@@ -147,26 +158,51 @@ def rows_from_runs(runs: list[dict]) -> list[list[str]]:
         elif text == "Legenda":
             section = "A-legend"
 
+        if lv_html.starts_seal(text) and not (len(cells) >= 2 and _SHARE.match(cells[-1])):  # not an owner's name
+            parts, end = [text], min(i + 5, len(lines))  # a seal without its number must not take all that follows
+            while i < end and _seal_goes_on(" ".join(parts), lines[i]):
+                nxt = " ".join(r["t"] for r in lines[i])
+                if section == "B" and nxt.isdigit() and lines[i][0]["x"] < 100:  # order number, centred in the block
+                    if owner is not None and not owner[0]:
+                        owner[0] = nxt
+                else:
+                    parts.append(nxt)
+                i += 1
+            rows.append([" ".join(parts)])
+            continue
+        if (section == "A" and text.startswith(("Iné údaje:", "Právny vzťah"))
+                or section == "B" and text.startswith(_LABELS) and text not in _LABELS):
+            parts = [text]
+            while i < len(lines):
+                if _note_goes_on(ln, lines[i]):
+                    parts.append(lines[i][0]["t"])
+                elif section == "B" and owner is not None and not owner[0] and _order_number(lines[i]):
+                    owner[0] = lines[i][0]["t"]  # centred in the block of the owner, so it may split a long note
+                else:
+                    break
+                i += 1
+            rows.append([" ".join(parts)])
+            continue
         if section == "A":
             if re.search(r"Parcely registra", text) or re.match(r"Stavby\b", text):  # buildings: not seen in a PDF yet
                 rows.append(cells)
                 band, cols = [], []
                 continue
             if band is not None:
-                if lv_html._PARCEL_NO.match(cells[0]):
+                if lv_html._PARCEL_NO.match(cells[0]) or (band and _odd_row(ln, [])):
                     cols = _columns(band)
                     rows.append([t for _, t in cols])
                     band = None
                 else:
                     band.append(ln)
                     continue
-            if cols and lv_html._PARCEL_NO.match(cells[0]):
+            if cols and (lv_html._PARCEL_NO.match(cells[0]) or _odd_row(ln, cols)):
                 rows.append(_split_building_kind(_place(ln, cols), cols))
                 continue
         if section == "B":
             if cells[0].startswith("Vchod (číslo)"):  # unit header of a block of flats, up to 'Iné údaje'
                 block = [ln]
-                while i < len(lines) and len(block) < 20 and not " ".join(r["t"] for r in lines[i]).startswith(_STARTS):
+                while i < len(lines) and len(block) < 20 and not _starts_row(lines[i]):
                     block.append(lines[i])
                     i += 1
                 rows.extend(unit_rows(block))
@@ -214,10 +250,34 @@ def _number_owners(rows: list[list[str]]) -> int:
     return guessed
 
 
-def _starts_new(ln: list[dict]) -> bool:
+def _starts_row(ln: list[dict]) -> bool:
     text = " ".join(r["t"] for r in ln)
+    return text.startswith(_STARTS) or lv_html.starts_seal(text)
+
+
+def _starts_new(ln: list[dict]) -> bool:
     # an owner line has the share in its own run after the name; a lone "123/45" is wrapped text (e.g. a deed number)
-    return text.startswith(_STARTS) or (len(ln) >= 2 and bool(_SHARE.match(ln[-1]["t"])))
+    return _starts_row(ln) or (len(ln) >= 2 and bool(_SHARE.match(ln[-1]["t"])))
+
+
+def _order_number(ln: list[dict]) -> bool:
+    return len(ln) == 1 and ln[0]["t"].isdigit() and ln[0]["x"] < 100
+
+
+def _note_goes_on(note: list[dict], ln: list[dict]) -> bool:
+    """Is the line a wrapped part of the labelled line above it (synthetic, not seen in a real PDF)? It is one run that
+    starts under the label, on the next page too; rows of the tables start elsewhere or have more cells, headings and
+    labels are known by their words."""
+    return (len(ln) == 1 and abs(ln[0]["x"] - note[0]["x"]) <= NOTE_X_TOL
+            and not _starts_new(ln) and not ln[0]["t"].startswith(_AFTER_NOTE))
+
+
+def _seal_goes_on(text: str, ln: list[dict]) -> bool:
+    """Is the line a continuation of the seal read so far? A long kind of document wraps: the seal goes on until it has
+    the number of the proceeding and its brackets are closed; the bracket itself may open on the next line."""
+    if _starts_new(ln) or len(ln) > 1:
+        return False
+    return (lv_html.open_brackets(text) or not re.search(r"\d ?/ ?\d{4}", text) or ln[0]["t"].startswith("("))
 
 
 def parse_runs(runs: list[dict]) -> dict:
@@ -243,4 +303,5 @@ def parse_lv_pdf(data: bytes) -> dict:
     return parse_runs(runs)
 
 
-PARSERS = (parse_lv_pdf, parse_runs, pdf_runs, rows_from_runs, unit_rows, _split_building_kind, _number_owners, _lines, _columns, _place, _starts_new)
+PARSERS = (parse_lv_pdf, parse_runs, pdf_runs, _decoration, rows_from_runs, _odd_row, unit_rows, _split_building_kind, _number_owners, _lines, _columns, _place, _starts_new,
+           _starts_row, _order_number, _note_goes_on, _seal_goes_on)

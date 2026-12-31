@@ -14,8 +14,9 @@ from typing import Annotated, Literal
 
 from mcp.server.mcpserver import MCPServer
 from pydantic import Field
+from shapely.geometry import Point
 
-from . import __version__, ku as ku_mod
+from . import __version__, geo, ku as ku_mod
 from .cache import DAY, PERSONAL_TTL, Cache, Quota, configured_data_dir, default_data_dir, default_limits_dir, parser_version, protection, purge_files, today, ts_iso
 from .envelope import Envelope, KatasterError
 from .http import BLOCK_PAUSE_S, BLOCK_SOURCE, Http
@@ -23,7 +24,7 @@ from .pacing import Pacer
 from .normalize import parcel_number
 from .policy import ESKN_HOST, PUBLIC_POLICY, Policy
 from .sources import wfs
-from . import adresa, lv, mapa, oblast, osoba, owners, profil, prompty, skupina, sprava, suradnice, vrstvy
+from . import adresa, lv, mapa, oblast, osoba, owners, priloha, profil, prompty, skupina, sprava, suradnice, vrstvy
 
 INSTRUCTIONS = """\
 Slovak land registry (kataster nehnuteľností SR). Look up a cadastral unit (k.ú., katastrálne územie)
@@ -92,6 +93,7 @@ WFS_VER = parser_version(*wfs.PARSERS)
 
 def _strip(parcel: dict, with_geometry: bool) -> dict:
     out = dict(parcel)
+    out.pop("kluc", None)
     if not with_geometry:
         out.pop("geometria", None)
     return out
@@ -111,8 +113,49 @@ async def _wfs_cached(app: App, env: Envelope, key: str, register: str, fetch) -
     return data
 
 
-async def find_parcel(app: App, env: Envelope, ku: str, cislo: str, register: str) -> dict:
-    """Resolve ku + parcel number to exactly one WFS parcel (with geometry), or raise."""
+def check_point(lat: float | None, lon: float | None) -> bool:
+    """True for a point, False when none is given; half a point and one outside Slovakia are refused."""
+    if lat is None and lon is None:
+        return False
+    if lat is None or lon is None:
+        raise KatasterError("invalid_input", "A point needs both lat and lon.")
+    if not (SK_LAT[0] <= lat <= SK_LAT[1] and SK_LON[0] <= lon <= SK_LON[1]):
+        raise KatasterError("invalid_input", f"Point {lat}, {lon} is outside Slovakia (lat/lon swapped?).")
+    return True
+
+
+def _not_one(unit: dict, number: str, found: list[dict], inside: list[dict] | None) -> KatasterError:
+    """Why the number (and the point, then `inside` are the parcels it lies in) does not say one parcel; lists them all."""
+    def counts(rows: list[dict]) -> dict[str, int]:
+        return {r: n for r in ("C", "E") if (n := sum(p["register"] == r for p in rows))}
+
+    where = f"in k.ú. {unit['nazov']} ({unit['kod']})"
+    per_register = counts(found)
+    listed = "The list with the area and a point inside each (referencny_bod) is in detail."
+    if inside == []:
+        what = f"parcel {found[0]['register']} {number}" if len(found) == 1 else f"any of the {len(found)} parcels with the number {number}"
+        return KatasterError("not_found", f"The point does not lie in {what} {where}; nothing was chosen instead. {listed}",
+                             coverage="INSPIRE WFS geometry", details=[_with_ku(_strip(p, False)) for p in found])
+    here = counts(inside or [])
+    if any(n > 1 for n in here.values()):
+        text = f"The point lies on the common boundary of parcels with the number {number} {where}; give a point further inside the one meant."
+    elif here or max(per_register.values()) == 1:
+        text = f"Parcel {number} exists in both registers C and E{' at this point' if here else ''}; say which one (register)."
+    else:
+        many = " and ".join(f"{n} parcel{'s' if n > 1 else ''} of register {r}" for r, n in per_register.items())
+        text = (f"The number {number} belongs to {many} {where}; "
+                + ("say the register, and where it has more of them " if len(per_register) > 1 else "")
+                + "give also lat and lon of a point inside the one meant.")
+    return KatasterError("ambiguous", f"{text} {listed}", details=[_with_ku(_strip(p, False)) for p in inside or found])
+
+
+async def find_parcel(app: App, env: Envelope, ku: str, cislo: str, register: str,
+                      lat: float | None = None, lon: float | None = None) -> dict:
+    """Resolve ku + parcel number to exactly one WFS parcel (with geometry), or raise.
+
+    A number can belong to more parcels of one register; lat + lon then say which: the one the point lies in, never the
+    nearest one. Such a parcel carries `kluc` (see parcel_key) and `pocet_s_rovnakym_cislom`."""
+    point = Point(lon, lat) if check_point(lat, lon) else None
     unit = ku_mod.resolve(ku)
     reg, number = parcel_number(cislo, register)
     regs = ["C", "E"] if reg == "auto" else [reg]
@@ -125,12 +168,19 @@ async def find_parcel(app: App, env: Envelope, ku: str, cislo: str, register: st
             "not_found", f"Parcel {number} not found in k.ú. {unit['nazov']} ({unit['kod']}).",
             coverage=f"INSPIRE WFS, registers {', '.join(regs)}",
         )
-    if len(found) > 1:
-        raise KatasterError(
-            "ambiguous", f"Parcel {number} exists in both registers C and E; say which one.",
-            details=[_with_ku(_strip(p, False)) for p in found],
-        )
-    return found[0]
+    inside = [p for p in found if geo.parcel_shape(p["geometria"]).intersects(point)] if point else None
+    chosen = found if inside is None else inside
+    if len(chosen) != 1:
+        raise _not_one(unit, number, found, inside)
+    parcel = chosen[0]
+    same = sum(p["register"] == parcel["register"] for p in found)
+    if same > 1:
+        rp = parcel["referencny_bod"]
+        ref, reg = parcel["oznacenie"].rsplit(".", 1)
+        parcel = {**parcel, "kluc": f"{ref}@{rp['lat']:.7f},{rp['lon']:.7f}.{reg}", "pocet_s_rovnakym_cislom": same}
+        env.warn(f"The number {reg} {number} belongs to {same} parcels in k.ú. {unit['nazov']} ({unit['kod']}); the answer is about "
+                 f"the one with {parcel['vymera_m2']} m² at {rp['lat']:.7f}, {rp['lon']:.7f}.")
+    return parcel
 
 
 def _register_core(mcp: MCPServer, app: App) -> None:
@@ -140,6 +190,7 @@ def _register_core(mcp: MCPServer, app: App) -> None:
     mapa.register(mcp, app)
     lv.register(mcp, app)
     osoba.register(mcp, app)
+    priloha.register(mcp, app)
     suradnice.register(mcp, app)
     adresa.register(mcp, app)
     oblast.register(mcp, app)
@@ -176,23 +227,22 @@ def _register_core(mcp: MCPServer, app: App) -> None:
         ku: Annotated[str | None, Field(description="Cadastral unit (k.ú.): name or 6-digit code.")] = None,
         cislo: Annotated[str | None, Field(description="Parcel number, e.g. '503', '660/66', 'E 503'.")] = None,
         register: Annotated[Literal["auto", "C", "E"], Field(description="Register: C (parcely registra C, current plots) or E (registra E, original ownership plots). 'auto' tries both.")] = "auto",
-        lat: Annotated[float | None, Field(description="Latitude WGS84, instead of ku+cislo.")] = None,
-        lon: Annotated[float | None, Field(description="Longitude WGS84, instead of ku+cislo.")] = None,
+        lat: Annotated[float | None, Field(description="Latitude WGS84. Without ku+cislo: every parcel at the point. With them: a point inside the parcel meant, when more parcels have the number.")] = None,
+        lon: Annotated[float | None, Field(description="Longitude WGS84, together with lat.")] = None,
         geometria: Annotated[bool, Field(description="Include the GeoJSON polygon.")] = False,
     ) -> dict:
         """Parcel (parcela) geometry from the official INSPIRE WFS of ÚGKK SR.
 
-        Give either ku + cislo, or lat + lon (returns every C and E parcel at that point).
+        Give either ku + cislo, or lat + lon (returns every C and E parcel at that point). A number can belong to more
+        parcels of one register: then the error lists them, show the user the areas and points, let them choose, and
+        repeat the call with ku + cislo + lat + lon of a point inside the chosen one (never choose for them). The same
+        lat + lon then go with ku + cislo to the other tools. pocet_s_rovnakym_cislom is there only for such a number.
         Returns register, number, area in m² (výmera), reference point (referencny_bod, a point
         guaranteed inside the parcel), bbox and optionally the polygon. No owners here.
         """
         env = Envelope()
         try:
-            if lat is not None or lon is not None:
-                if lat is None or lon is None or ku or cislo:
-                    raise KatasterError("invalid_input", "Give either ku + cislo, or lat + lon.")
-                if not (SK_LAT[0] <= lat <= SK_LAT[1] and SK_LON[0] <= lon <= SK_LON[1]):
-                    raise KatasterError("invalid_input", f"Point {lat}, {lon} is outside Slovakia (lat/lon swapped?).")
+            if check_point(lat, lon) and not ku and not cislo:
                 regs = ["C", "E"] if register == "auto" else [register]
                 found = []
                 for reg in regs:
@@ -204,8 +254,8 @@ def _register_core(mcp: MCPServer, app: App) -> None:
                 return env.ok([_with_ku(_strip(p, geometria)) for p in found])
 
             if not ku or not cislo:
-                raise KatasterError("invalid_input", "Give either ku + cislo, or lat + lon.")
-            parcel = await find_parcel(app, env, ku, cislo, register)
+                raise KatasterError("invalid_input", "Give ku + cislo, or lat + lon, or all four.")
+            parcel = await find_parcel(app, env, ku, cislo, register, lat, lon)
             return env.ok(_with_ku(_strip(parcel, geometria)))
         except KatasterError as e:
             raise env.fail(e) from e

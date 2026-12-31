@@ -7,31 +7,34 @@ from pydantic import Field
 from . import geo
 from .cache import DAY, parser_version, ts_iso
 from .envelope import Envelope, KatasterError
+from .normalize import parcel_key
 from .sources import layers as L
 
 LayerName = Literal["bpej", "hodnota", "lpis", "uzivatel", "zaplavy", "ochrana", "vyska", "zastavane_uzemie", "tarchy",
-                    "pozemkove_upravy", "sklon", "les", "siete", "upn", "voda", "geologia"]
+                    "pozemkove_upravy", "sklon", "les", "siete", "upn", "voda", "geologia", "pamiatky",
+                    "obvykle_najomne"]
 ALL = list(L.LAYERS)
 VERSIONS = {name: parser_version(*spec.parsers) for name, spec in L.LAYERS.items()}
 
 
 def register(mcp, app) -> None:
-    from .server import SK_LAT, SK_LON, _with_ku, find_parcel
+    from .server import _with_ku, check_point, find_parcel
 
     @mcp.tool()
     async def kataster_vrstvy(
         ku: Annotated[str | None, Field(description="Cadastral unit (k.ú.): name or 6-digit code.")] = None,
         cislo: Annotated[str | None, Field(description="Parcel number, e.g. '503', 'E 503'.")] = None,
         register: Annotated[Literal["auto", "C", "E"], Field(description="Register C or E; 'auto' fails if the number exists in both.")] = "auto",
-        lat: Annotated[float | None, Field(description="Latitude WGS84, instead of a parcel.")] = None,
-        lon: Annotated[float | None, Field(description="Longitude WGS84, instead of a parcel.")] = None,
+        lat: Annotated[float | None, Field(description="Latitude WGS84. Without ku+cislo: layers at the point. With them: a point inside the parcel meant, when more parcels have the number.")] = None,
+        lon: Annotated[float | None, Field(description="Longitude WGS84, together with lat.")] = None,
         vrstvy: Annotated[list[LayerName] | None, Field(description="Layers to return; default all.")] = None,
     ) -> dict:
         """Thematic layers for a parcel (whole polygon, with area shares) or a point.
 
         - bpej: soil-ecological units (BPEJ) with quality group (skupina kvality), points, protected soil,
           levies for taking farmland (odvod za záber) — VÚPOP
-        - hodnota: official land value €/m² for land consolidation (vyhl. 38/2005), not a market price — VÚPOP
+        - hodnota: official land value €/m² for land consolidation (vyhl. 38/2005), not a market price, and for a parcel
+          the lowest yearly rent by law (3 % of the value; only farmland leased for farming by a business) — VÚPOP
         - lpis: farm blocks (diel pôdneho bloku, LPIS) and land use — VÚPOP
         - uzivatel: who farms the land per subsidy applications (name, IČO, year) — NLC
         - zaplavy: flood hazard extent Q10/Q100/Q1000 and depth class — SVP
@@ -44,6 +47,10 @@ def register(mcp, app) -> None:
         - pozemkove_upravy: land consolidation projects (in progress / finished, complex / simple) in the parcel's
           cadastral unit, with years and project area — MPRV SR open data; parcels only; says nothing about
           whether the parcel lies inside the project boundary
+        - obvykle_najomne: usual rent of farmland in the parcel's cadastral unit, €/ha a year (last published year, for
+          leases to farming businesses), and the same for the area of the parcel — MPRV SR open data; parcels only;
+          one average for the whole unit, not for the parcel or its kind of land. `vypocitane` true: no reported rent
+          but a calculation by the decree, say so to the user
         - les: forest management units (JPRL: compartment, stand group, forest category hospodársky / ochranný /
           osobitného určenia, forest unit, management plan validity) and forest types, with area shares — NLC;
           no forest owner or manager
@@ -68,33 +75,34 @@ def register(mcp, app) -> None:
         - geologia: ŠGÚDŠ registers: slope deformations (landslides; type, activity, share of the parcel), radon
           risk class, mineral deposits with mining areas (DP) and protected deposit areas (CHLÚ), old mine works;
           copyright ŠGÚDŠ; a register, not a geological survey of the plot
+        - pamiatky: monument reserves (pamiatková rezervácia) and zones (pamiatková zóna), UNESCO world heritage sites
+          and their protection zones, with area shares: data of the Monuments Board (PÚ SR) in the state copy on
+          Geocloud, date of the data not stated. An empty `uzemia` only means no overlap with these four layers at
+          the time of the query: never report the parcel as not protected or not a monument. Protection zones of
+          monuments, reserves and zones, single monuments and archaeological sites are always 'nezistene' with a guide
         A failing layer does not fail the others; it carries its own `chyba`.
         """
         env = Envelope()
         try:
             names = list(dict.fromkeys(vrstvy or ALL))
-            if lat is not None or lon is not None:
+            if check_point(lat, lon) and not ku and not cislo:
                 if not vrstvy:
                     names = [n for n in names if not L.LAYERS[n].parcel_only]
-                if lat is None or lon is None or ku or cislo:
-                    raise KatasterError("invalid_input", "Give either ku + cislo, or lat + lon.")
-                if not (SK_LAT[0] <= lat <= SK_LAT[1] and SK_LON[0] <= lon <= SK_LON[1]):
-                    raise KatasterError("invalid_input", f"Point {lat}, {lon} is outside Slovakia (lat/lon swapped?).")
                 target = L.Target(lat=lat, lon=lon)
                 key_base = f"pt|{lat:.7f}|{lon:.7f}"
                 ciel = {"bod": {"lat": lat, "lon": lon}}
             elif ku and cislo:
-                parcel = await find_parcel(app, env, ku, cislo, register)
+                parcel = await find_parcel(app, env, ku, cislo, register, lat, lon)
                 rp = parcel["referencny_bod"]
                 target = L.Target(lat=rp["lat"], lon=rp["lon"], geom=geo.parcel_shape(parcel["geometria"]),
                                   vymera_m2=parcel["vymera_m2"], register=parcel["register"], cislo=parcel["cislo"],
-                                  ku_kod=parcel["ku_kod"])
-                key_base = parcel["oznacenie"]
+                                  ku_kod=parcel["ku_kod"], kluc=parcel.get("kluc"))
+                key_base = parcel_key(parcel)
                 p = _with_ku(parcel)
                 ciel = {"parcela": {k: p[k] for k in ("register", "cislo", "ku_kod", "ku_nazov", "vymera_m2")},
                         "referencny_bod": rp}
             else:
-                raise KatasterError("invalid_input", "Give either ku + cislo, or lat + lon.")
+                raise KatasterError("invalid_input", "Give ku + cislo, or lat + lon, or all four.")
 
             out = {}
             for name in names:

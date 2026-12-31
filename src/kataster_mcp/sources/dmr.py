@@ -17,6 +17,7 @@ import math
 import numpy as np
 from PIL import Image, ImageDraw
 
+from .. import geo
 from ..envelope import KatasterError
 
 URL = "https://inspirews.skgeodesy.sk/geoserver/el/ows"
@@ -50,8 +51,8 @@ def coverage_params(bounds: tuple, scale: float | None = None) -> list[tuple[str
 def scale_for(bounds: tuple) -> float | None:
     minx, miny, maxx, maxy = bounds
     lat0 = (miny + maxy) / 2
-    w = (maxx - minx + 2 * PAD_DEG) * 111320 * math.cos(math.radians(lat0))
-    h = (maxy - miny + 2 * PAD_DEG) * 110540
+    east, north = geo.degree_m(lat0)
+    w, h = (maxx - minx + 2 * PAD_DEG) * east, (maxy - miny + 2 * PAD_DEG) * north
     px = w * h  # ~1 m cells
     return None if px <= MAX_PX else math.floor(math.sqrt(MAX_PX / px) * 1000) / 1000
 
@@ -133,8 +134,7 @@ def plane_fit(z: np.ndarray, east: np.ndarray, north: np.ndarray) -> tuple[float
 def slope_stats(a: np.ndarray, grid: tuple, mask: np.ndarray, offset: float | None) -> dict:
     lon0, dlon, lat0, dlat = grid
     lat_c = lat0 + dlat * a.shape[0] / 2
-    dx = abs(dlon) * 111320 * math.cos(math.radians(lat_c))
-    dy = abs(dlat) * 110540
+    dx, dy = (abs(d) * m for d, m in zip((dlon, dlat), geo.degree_m(lat_c)))
     k = max(1, round(SMOOTH_M / ((dx + dy) / 2)))
     k += 1 - k % 2  # odd window
     dz_row, dz_col = np.gradient(box_mean(a, k), dy, dx)  # rows run south (dlat < 0)

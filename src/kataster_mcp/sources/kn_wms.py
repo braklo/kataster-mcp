@@ -134,10 +134,11 @@ def parse_zu_c(rows: list[dict], cislo: str | None) -> dict:
 async def zastavane_uzemie(http, t) -> dict:
     if t.register == "E":
         raw = await http.get_json(eskn.IDENTIFY_URL, eskn.identify_params(t.lat, t.lon))
-        ident = eskn.parse_identify_safe(raw, "E", t.cislo)
+        west, south, east, north = t.geom.bounds
+        ident = eskn.parse_identify_safe(raw, "E", t.cislo, t.vymera_m2, [south, west, north, east],
+                                         strict=t.kluc is not None)
         if ident["id"] is None:
-            raise KatasterError("not_found", f"ESKN identify does not show E {t.cislo} at its reference point.",
-                                coverage="ESKN identify at the WFS referencePoint")
+            raise eskn.not_shown("E", t.cislo, ident)
         return zu_result(ident.get("poloha_zu_kod"), "ESKN identify, parcel E (unofficial)")
     x, y = eskn.to_3857(t.lat, t.lon)
     d = 10.0

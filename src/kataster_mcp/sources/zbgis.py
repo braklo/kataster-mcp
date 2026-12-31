@@ -61,8 +61,7 @@ NOTE = ("Line objects of ZBGIS (GKÚ, CC BY 4.0) on the parcel or within 50 m (m
 def frame(bounds: tuple, lat0: float, margin_m: float = NEAR_M, max_px: float | None = MAX_PX_DEG):
     """Parcel bounds + margin -> (bbox lon/lat, width, height, deg per px)."""
     minx, miny, maxx, maxy = bounds
-    dlon = margin_m / (111320 * math.cos(math.radians(lat0)))
-    dlat = margin_m / 110540
+    dlon, dlat = (margin_m / m for m in geo.degree_m(lat0))
     box = (minx - dlon, miny - dlat, maxx + dlon, maxy + dlat)
     px = max(PX_DEG, (box[2] - box[0]) / MAX_SIDE, (box[3] - box[1]) / MAX_SIDE)
     if max_px is not None and px > max_px:
@@ -222,7 +221,7 @@ async def _scan(http, t, box, w, h, px, layers: str, budget: int, band: tuple, f
     pts = pixel_points(hits, box, px)
     dist = shapely.distance(geo.to_metric(pts, t.lat), geo.to_metric(t.geom, t.lat))
     order = np.argsort(dist)
-    reach = max(COVER_PX * px, cover_m / 111320)  # degrees; metres converted on the safe (smaller) side
+    reach = max(COVER_PX * px, cover_m / max(geo.degree_m(t.lat)))  # degrees; metres converted on the safe (smaller) side
     covered = (dist <= band[0]) | (dist > band[1])  # outside the band: not asked for
     for f in features.values():  # already identified (the near scan) need no second look
         covered |= shapely.distance(pts, f["geom"]) <= reach

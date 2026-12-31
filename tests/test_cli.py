@@ -62,6 +62,15 @@ def test_inspect_defaults_to_compact_without_personal_fields(tmp_path):
     assert not (tmp_path / "data").exists()
 
 
+def test_inspect_says_when_buildings_were_not_read(tmp_path):
+    page = (FIXTURE.parent / "lv_nahlad_stavba_anon.html").read_text(encoding="utf-8")
+    saved = tmp_path / "lv.html"
+    for heading, warned in (("Súpisné číslo", False), ("Číslo stavby", True)):
+        saved.write_text(page.replace("Súpisné číslo", heading), encoding="utf-8")
+        warnings = cli.inspect_file(saved, False)["varovania"]
+        assert any("lists buildings (stavby) that could not be read" in w for w in warnings) is warned
+
+
 def test_import_dry_run_stores_nothing(tmp_path):
     result, out = run_cli(tmp_path, "lv", "import", str(FIXTURE.resolve()), "--dry-run")
     assert result.returncode == 0 and out["data"]["dry_run"]

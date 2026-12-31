@@ -38,6 +38,7 @@ def test_source_entry_has_licence():
     assert licence("uupv_upd").startswith("digitálny ÚPN obce (ÚÚPV) CC BY-NC 4.0")
     assert licence("ugkk_kn_wms") == licence("kn_wms") == "CC BY 4.0"
     assert licence("sgudds_geology").startswith("© ŠGÚDŠ")
+    assert licence("geocloud_pusr") == "CC BY 4.0 podľa záznamu Pamiatkového úradu SR na geoportáli; pri kópii neuvedená"
 
 
 def test_every_source_id_in_code_has_a_licence():

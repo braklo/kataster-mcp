@@ -9,6 +9,7 @@ SLOVENSKO_SK = "https://www.slovensko.sk"
 
 SAVE_PREVIEW = ("Ulož stránku Náhľadu LV: Ctrl+S → typ „Webová stránka, kompletná“ (nie „iba HTML“; adresa v prehliadači "
                 "ostáva na predchádzajúcej stránke, uložil by sa nesprávny obsah). Všetky súbory ukladaj do jedného priečinka.")
+SAVE_EXTRACT = "Ulož stránku: HTML výpis cez Ctrl+S → „Webová stránka, iba HTML“, PDF výpis ako súbor PDF."
 CAPTCHA = ("Ak portál zobrazí „Nie som robot“ (reCAPTCHA), klikni ho sám; server CAPTCHA nikdy nerieši ani neobchádza.")
 
 
@@ -16,8 +17,10 @@ def _ku_text(unit: dict | None) -> str:
     return f"{unit['nazov']} ({unit['kod']})" if unit else "katastrálne územie"
 
 
-def parcel(unit: dict | None, register: str | None, cislo: str | None) -> list[str]:
-    """Owners of one parcel by hand: parcel search -> detail -> LV preview -> import."""
+def parcel(unit: dict | None, register: str | None, cislo: str | None, area_m2: int | None = None) -> list[str]:
+    """Owners of one parcel by hand: parcel search -> detail -> LV preview -> import. With the area the user is told to check
+    it: more parcels can have the number."""
+    check = f" Skontroluj, že výmera je {area_m2} m²; to isté číslo môže mať viac parciel." if area_m2 is not None else ""
     button = (f"„Parcely registra {register}“" if register in ("C", "E")
               else "„Parcely registra C“ alebo „Parcely registra E“ (podľa registra parcely)")
     return [
@@ -25,7 +28,7 @@ def parcel(unit: dict | None, register: str | None, cislo: str | None) -> list[s
         f"Klikni {button}.",
         f"Do poľa „Obec alebo katastrálne územie“ zadaj {_ku_text(unit)} (alebo ho vyber cez Kraj → Okres → Obec → "
         f"K.ú.), do poľa „Číslo parcely registra {register or 'C/E'}“ číslo {cislo or 'parcely'} a vyhľadaj.",
-        "Otvor detail parcely: sú tam vlastníci, podiely a číslo listu vlastníctva (LV).",
+        f"Otvor detail parcely: sú tam vlastníci, podiely a číslo listu vlastníctva (LV).{check}",
         "Klikni na číslo LV: otvorí sa „Náhľad listu vlastníctva“ (všetky parcely a vlastníci LV).",
         CAPTCHA,
         SAVE_PREVIEW,
@@ -55,8 +58,24 @@ def lv(url: str) -> list[str]:
         f"cez {SLOVENSKO_SK} s eID alebo na okresnom úrade, katastrálnom odbore; ten server nesprostredkúva.",
         f"Pre (2) otvor odkaz v prehliadači: {url}",
         CAPTCHA,
-        "Ulož stránku: HTML výpis cez Ctrl+S → „Webová stránka, iba HTML“, PDF výpis ako súbor PDF.",
+        SAVE_EXTRACT,
         "Zavolaj kataster_lv_import s cestou k súboru (alebo k priečinku, ak ich máš viac).",
+    ]
+
+
+def seal(url: str | None) -> list[str]:
+    """Seals (plomba) for the parcel report: only the extract is read for them. url: of the extract, if the LV is known."""
+    find = [f"Otvor výpis LV v prehliadači: {url}"] if url else [
+        "Zisti číslo LV parcely: vráti ho kataster_vlastnici (ráta sa do denného limitu) alebo ho nájdeš v detaile "
+        "parcely na portáli ESKN.",
+        "Zavolaj kataster_lv s katastrálnym územím a číslom LV a otvor v prehliadači odkaz na výpis, ktorý vráti.",
+    ]
+    return [
+        *find,
+        CAPTCHA,
+        SAVE_EXTRACT,
+        "Zavolaj kataster_lv_import s cestou k uloženému súboru (náhľad LV nestačí, server z neho plombu nečíta).",
+        "Zostav správu znova cez kataster_sprava.",
     ]
 
 

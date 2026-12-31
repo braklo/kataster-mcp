@@ -12,14 +12,21 @@ from .lv import (
     _BUILDING_LEGEND,
     _HEADER_KEYS,
     _coded_cell,
+    add_line,
+    against_heading,
     buildings,
     coverage,
+    page_mentions_seal,
+    parcel_counts,
     rows_of,
+    shown_text,
     split_person,
+    stated_count,
     translate,
     unit_fields,
     unit_header,
     units_summary,
+    unread_parcel,
 )
 
 _TOOLTIP = re.compile(
@@ -61,15 +68,24 @@ def parse_nahlad(page: str) -> dict:
             legend.setdefault(key, {})[code] = _text(text)
 
     cast_a = []
+    skipped = 0
+    stated: dict[str, set[int | None]] = {}
     # part A is a list of accordions: parcels of register C, of register E, buildings (class i_stavba)
-    pieces = re.split(r'(?=<div[^>]*pf-accordion-header-h3)', _section(page, "cast-a", "cast-b"))
+    whole_a = _section(page, "cast-a", "cast-b")
+    stated_buildings = {stated_count(_text(t), "stavieb") for t in re.findall(r"Počet stavieb[^<]*", whole_a)}
+    pieces = re.split(r'(?=<div[^>]*pf-accordion-header-h3)', whole_a)
     is_building = ["i_stavba" in piece.split(">", 1)[0] for piece in pieces]
     part_a = "".join(piece for piece, b in zip(pieces, is_building) if not b)
-    stavby = buildings(rows_of("".join(piece for piece, b in zip(pieces, is_building) if b)))
+    part_buildings = "".join(piece for piece, b in zip(pieces, is_building) if b)
+    stavby, skipped_buildings, _ = buildings(rows_of(part_buildings), notes=False)
+    # rows below the column headings; a note ("Právny vzťah ...") fills one cell, a building more
+    listed = any(sum(map(bool, cells)) > 1 for cells in rows_of(re.sub(r"(?s)<thead\b.*?</thead>", "", part_buildings)))
     translate(stavby, {k: v for k, v in legend.items() if k in _BUILDING_LEGEND.values()})
     chunks = re.split(r"Parcely registra\s*[„\"“]?([CE])", part_a)
     for reg, chunk in zip(chunks[1::2], chunks[2::2]):
         columns = []
+        count = re.search(r"Počet parciel\s*:[^<]*", chunk)
+        stated.setdefault(reg, set()).add(stated_count(_text(count.group(0))) if count else None)
         for cells in rows_of(chunk):
             if cells and cells[0] == "Parcelné číslo":
                 columns = [_HEADER_KEYS.get(c.replace("m2", "m²"), _HEADER_KEYS.get(c, c)) for c in cells]
@@ -83,8 +99,11 @@ def parse_nahlad(page: str) -> dict:
                     row["vymera_m2"] = int(vm.group(1))
                 translate([row], {k: v for k, v in legend.items() if k not in _BUILDING_LEGEND.values()})
                 cast_a.append(row)
+            else:
+                skipped += unread_parcel(cells, columns)
 
     owners = []
+    before = 0  # where the last entry of owners starts; spouses in joint ownership are two persons
     units: list[dict] = []
     part_b = _section(page, "cast-b", "cast-c")
     for cells in rows_of(part_b):
@@ -108,7 +127,7 @@ def parse_nahlad(page: str) -> dict:
                     owner["jednotka"] = ref
                 units[-1]["vlastnici_pocet"] += len(owners) - before
         elif nonempty and nonempty[0].startswith("Titul nadobudnutia") and owners:
-            owners[-1]["titul_nadobudnutia"] = " ".join(nonempty[0].splitlines()[1:])
+            add_line(owners[before:], "titul_nadobudnutia", " ".join(nonempty[0].splitlines()[1:]))
     cast_c = [" ".join(c for c in cells if c) for cells in rows_of(_section(page, "cast-c", None).split("</table>")[0])]
     cast_c = [t for t in cast_c if t]
     present = {s.upper() for s in ("a", "b", "c") if f'class="cast-{s}"' in page}
@@ -122,8 +141,20 @@ def parse_nahlad(page: str) -> dict:
         "cast_c": cast_c,
         "legenda": legend,
         "tarchy": encumbrances_preview(cast_c, "C" in present),
+        "plomby": None,
+        "plomby_stav": "unknown",
+        "plomby_poznamka": ("Seals (plomba) are not read from the LV preview: how it shows them has not been verified. "
+                            "Check the page itself or import the extract (výpis z LV)."),
         "poznamka": "LV preview from the ESKN portal: no administrators/tenants section; encumbrances as shown on the page.",
     }
+    if page_mentions_seal(page, owners):
+        result |= {"plomby_stav": "mentioned",
+                   "plomby_poznamka": ("The page of the LV preview mentions a seal (plomba); it was not evaluated. Check the "
+                                       "page itself or import the extract (výpis z LV).")}
+    if re.search(r"\biné\s+údaje\b", shown_text(page), re.I):  # rows of the extract; no preview with them was seen yet
+        result["ine_udaje_neprecitane"] = True
+    if listed and not stavby:
+        result["stavby_neprecitane"] = True
     if result["tarchy"] == "none":
         result["tarchy_poznamka"] = ("Per the LV preview: part C is present with an empty table. The preview never "
                                      "writes 'Bez tiarch.'; only the extract (výpis z LV) states it explicitly.")
@@ -134,7 +165,8 @@ def parse_nahlad(page: str) -> dict:
             raise ValueError(f"LV preview: {tables} unit tables but {len(units)} units parsed")
         paged = "ui-paginator" in part_b or "Zobraziť viac" in part_b
         partial = units_summary(result, units, _text(part_b), paged)
-    result["uplnost"] = coverage(result, present, partial=partial)
+    result["uplnost"] = coverage(result, present, skipped=skipped, skipped_buildings=skipped_buildings, stated=stated,
+                                 stated_buildings=stated_buildings, partial=partial)
     return result
 
 
@@ -146,5 +178,6 @@ def encumbrances_preview(lines: list[str], present: bool) -> str:
     return "see cast_c" if lines else "none"
 
 
-PARSERS = (parse_nahlad, unit_header, unit_fields, units_summary, _text, _section, encumbrances_preview, buildings, _coded_cell, coverage, rows_of,
+PARSERS = (parse_nahlad, page_mentions_seal, shown_text, add_line, unit_header, unit_fields, units_summary, _text, _section, encumbrances_preview, buildings, _coded_cell,
+           unread_parcel, stated_count, against_heading, parcel_counts, coverage, rows_of,
            split_person, translate)

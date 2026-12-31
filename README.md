@@ -17,29 +17,32 @@ bonitu pôdy, úradnú hodnotu, LPIS, záplavové územia, ochranu prírody, les
 | Nástroj | Čo vráti |
 |---|---|
 | `kataster_ku` | katastrálne územie podľa názvu alebo kódu (obec, okres) |
-| `kataster_parcela` | parcelu registra C alebo E podľa čísla alebo súradníc: výmera, hranica, referenčný bod |
+| `kataster_parcela` | parcelu registra C alebo E podľa čísla alebo súradníc: výmera, hranica, referenčný bod; keď má číslo viac parciel, vymenuje ich a vybrať sa dá bodom |
 | `kataster_adresa` | parcelu podľa adresy: Register adries MV SR dá bod vchodu do budovy a z neho server určí parcelu C, prípadne aj E; keď adrese zodpovedá viac miest, ponúkne výber |
 | `kataster_vlastnici` | vlastníkov a podiely jednej zadanej parcely a číslo listu vlastníctva; na požiadanie (`detail_stavieb`) aj detail stavby na nej: LV stavby, druh a vlastníkov (každá stavba je ďalší dotaz do denného limitu; pri bytovom dome vlastníkov bytov nevracia, namiesto toho navedie, ako si uložiť a naimportovať list vlastníctva domu) |
 | `kataster_vrstvy` | tematické údaje o parcele (zoznam nižšie), pri plošných vrstvách aj podiel na výmere |
-| `kataster_skupina` | rozbor viacerých parciel: celková výmera, spoločné hranice, súvislé celky, susedia |
+| `kataster_skupina` | rozbor viacerých parciel: celková výmera, spoločné hranice, súvislé celky, susedia; ku každej parcele vlastný štítok a poznámka so súčtami podľa štítkov; upozorní, keď sa zadané parcely prekrývajú (napríklad C a E na tom istom mieste) |
 | `kataster_oblast` | parcely C a E v obdĺžniku, polygóne alebo zo zoznamu v CSV, ako GeoJSON a CSV, bez vlastníkov; najviac 4 km² obálky a 5 000 parciel na jedno volanie, CSV najviac 100 parciel |
-| `kataster_sprava` | súhrn o parcele na jednu stranu A4 (HTML na tlač alebo Markdown): údaje, mapa a zoznam zistených obmedzení, pri každom zdroj; čo sa zistiť nedalo, je výslovne označené ako nezistené; neposudzuje, či sa dá stavať |
+| `kataster_sprava` | súhrn o parcele, spravidla na jednu stranu A4 (HTML na tlač alebo Markdown): údaje, mapa a zoznam zistených obmedzení, pri každom zdroj; čo sa zistiť nedalo, je výslovne označené ako nezistené; neposudzuje, či sa dá stavať |
 | `kataster_mapa` | mapu parcely ako PNG, HTML (Leaflet), GeoJSON, KML, DXF v S-JTSK pre CAD (voliteľne so susednými parcelami) alebo projekt QGIS, bez osobných údajov; PNG nesie v metadátach zdroje a čas |
 | `kataster_lv` | odkaz na výpis z listu vlastníctva na portáli ESKN (výpis si otvoríte sami) |
 | `kataster_osoba_navod` | postup krok za krokom, ako si v oficiálnom vyhľadávaní portálu ESKN nájsť listy vlastníctva osoby a uložiť ich náhľady (server pri tom na portál nevolá) |
-| `kataster_lv_import` | načítanie výpisu LV alebo náhľadu LV, ktorý ste si uložili (HTML alebo PDF); aj celý priečinok naraz; pri bytovom dome načíta aj byty a nebytové priestory s vchodom, poschodím, podielom a vlastníkmi; pri opakovanom importe toho istého LV ukáže, čo sa zmenilo (vlastníci, podiely, parcely, ťarchy), a navedie na oficiálnu službu ÚGKK Sledovanie zmien |
+| `kataster_lv_import` | načítanie výpisu LV alebo náhľadu LV, ktorý ste si uložili (HTML alebo PDF); aj celý priečinok naraz; pri bytovom dome načíta aj byty a nebytové priestory s vchodom, poschodím, podielom a vlastníkmi; zo stiahnutého výpisu prečíta aj plomby (z náhľadu nie); pri opakovanom importe toho istého LV ukáže, čo sa zmenilo (vlastníci, podiely, parcely, ťarchy, plomby), a keď sa niečo porovnať nedalo, netvrdí, že je bez zmien, a navedie na oficiálnu službu ÚGKK Sledovanie zmien |
 | `kataster_osoba_prehlad` | prehľad parciel a podielov jednej osoby zložený z náhľadov LV, ktoré ste si uložili; bez dotazu na portál |
+| `kataster_kontrola_prilohy` | porovnanie parciel a výmer z prílohy zmluvy s listom vlastníctva, ktorý ste si uložili a načítali; ukáže rozdiely a údaje, ktoré sa nedali overiť; bez dotazu na portál a bez mien vlastníkov, informatívne, nie ako overenie zmluvy |
 | `kataster_suradnice` | prevod bodu medzi S-JTSK (EPSG:5514) a WGS84, sústavu rozpozná sám; počíta lokálne s presnosťou asi 1 m, nie na vytyčovanie |
 | `kataster_profil` | výškový profil terénu po zadanej línii z výškového modelu DMR 5.0 (línia najviac 3 km) |
 | `kataster_status` | verziu, limity a dnešné využitie kvóty |
 
-Vrstvy v `kataster_vrstvy`: bonitovaná pôdnoekologická jednotka (BPEJ), úradná hodnota pôdy, LPIS, užívateľ pôdy,
-záplavy, chránené územia, nadmorská výška, sklon terénu, zastavané územie obce, zakreslené ťarchy, pozemkové úpravy
-v katastrálnom území, les, siete (cesty, železnice, elektrické vedenia, ich orientačné ochranné pásma s ustanovením
-zákona a susedné parcely evidované ako cesta), územný plán (`upn`: územnoplánovacia dokumentácia obce s odkazmi
-a funkčné plochy tam, kde ich zdroj zverejňuje), chránené vodohospodárske oblasti (`voda`; ochranné pásma vodárenských
-zdrojov nie sú verejné a odpoveď to povie) a geologické registre ŠGÚDŠ (`geologia`: svahové deformácie, radónové riziko,
-ložiská a dobývacie priestory, staré banské diela).
+Vrstvy v `kataster_vrstvy`: bonitovaná pôdnoekologická jednotka (BPEJ), úradná hodnota pôdy a najnižšie nájomné zo
+zákona, LPIS, užívateľ pôdy, záplavy, chránené územia, nadmorská výška, sklon terénu, zastavané územie obce,
+zakreslené ťarchy, pozemkové úpravy v katastrálnom území, les, siete (cesty, železnice, elektrické vedenia, ich
+orientačné ochranné pásma s ustanovením zákona a susedné parcely evidované ako cesta), územný plán (`upn`:
+územnoplánovacia dokumentácia obce s odkazmi a funkčné plochy tam, kde ich zdroj zverejňuje), chránené vodohospodárske
+oblasti (`voda`; ochranné pásma vodárenských zdrojov nie sú verejné a odpoveď to povie), geologické registre ŠGÚDŠ
+(`geologia`: svahové deformácie, radónové riziko, ložiská a dobývacie priestory, staré banské diela), pamiatkové
+územia (`pamiatky`: rezervácie, zóny, lokality UNESCO a ich ochranné pásma; ochranné pásma pamiatok a jednotlivé
+pamiatky sa nezisťujú) a obvyklé nájomné poľnohospodárskej pôdy v katastrálnom území (`obvykle_najomne`).
 
 Každá odpoveď uvádza zdroj, čas a to, či údaj prišiel z lokálnej cache. Neoficiálne rozhrania sú označené.
 
@@ -184,11 +187,13 @@ poskytovateľ. Za to, ako ich použijete, zodpovedáte vy (GDPR, katastrálny z�
 ## Zdroje dát
 
 Úrad geodézie, kartografie a katastra SR (INSPIRE, ESKN, ZBGIS, výškový model), Výskumný ústav pôdoznalectva a ochrany
-pôdy, Národné lesnícke centrum, Ministerstvo pôdohospodárstva a rozvoja vidieka SR, Slovenský vodohospodársky podnik,
-Štátna ochrana prírody SR, Ministerstvo vnútra SR (Register adries, CC BY 4.0), Výskumný ústav vodného hospodárstva
-(CC BY 4.0), Štátny geologický ústav Dionýza Štúra (© ŠGÚDŠ), Úrad pre územné plánovanie a výstavbu SR (digitálne
-územné plány obcí pod CC BY-NC 4.0, teda nie na komerčné použitie), Bratislavský a Banskobystrický samosprávny kraj
-(územné plány regiónov, CC BY 4.0). Podmienky ich použitia platia aj pri použití cez tento server; zdroj uvádzajte.
+pôdy, Národné lesnícke centrum, Ministerstvo pôdohospodárstva a rozvoja vidieka SR (obvyklé nájomné, CC BY 4.0),
+Slovenský vodohospodársky podnik, Štátna ochrana prírody SR, Ministerstvo vnútra SR (Register adries, CC BY 4.0),
+Výskumný ústav vodného hospodárstva (CC BY 4.0), Štátny geologický ústav Dionýza Štúra (© ŠGÚDŠ), Úrad pre územné
+plánovanie a výstavbu SR (digitálne územné plány obcí pod CC BY-NC 4.0, teda nie na komerčné použitie), Bratislavský a
+Banskobystrický samosprávny kraj (územné plány regiónov, CC BY 4.0), Pamiatkový úrad SR (pamiatkové územia z kópie na
+Geocloude MŽP SR; CC BY 4.0 podľa záznamu úradu na geoportáli). Podmienky ich použitia platia aj pri použití cez tento
+server; zdroj uvádzajte.
 Údaje vrstvy `upn` z digitálnych územných plánov obcí (ÚÚPV) sú pod licenciou CC BY-NC 4.0 a táto licencia platí pre ne aj vo výstupe servera a v exporte; licencia MIT sa vzťahuje len na kód.
 
 ## Stav

@@ -186,6 +186,11 @@ class Cache:
         self.purge()
         return ts
 
+    def amend(self, zdroj: str, ver: str, kluc: str, data) -> None:
+        """Rewrite the data of a stored row and keep its time, so it does not live longer; the caller commits."""
+        self.db.execute("UPDATE cache SET data=? WHERE zdroj=? AND ver=? AND kluc=?",
+                        (json.dumps(data, ensure_ascii=False), zdroj, ver, kluc))
+
     def stats(self) -> dict:
         rows = self.db.execute("SELECT zdroj, ver, COUNT(*) FROM cache GROUP BY zdroj, ver").fetchall()
         return {f"{z}@{v}": n for z, v, n in rows}

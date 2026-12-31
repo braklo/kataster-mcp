@@ -16,6 +16,7 @@ import math
 import re
 
 from ..envelope import KatasterError
+from ..parsers.lv import mentions_seal, page_mentions_seal, shown_text
 
 HOST = "https://kataster.skgeodesy.sk"
 IDENTIFY_URL = f"{HOST}/eskn/rest/services/VRM/identify/MapServer/identify"
@@ -43,18 +44,49 @@ def _null(v):
     return None if v in (None, "", "Null") else v
 
 
-def parse_identify(data: dict, register: str, number: str) -> dict:
-    """Pick the parcel of the given register and number and the admin units at the point."""
+def _number(v) -> float | None:
+    try:
+        return float(str(v).replace(",", "."))
+    except ValueError:
+        return None
+
+
+def _agrees(a: dict, area: float | None, bbox: list[float] | None, slack_m: float = 1.0) -> bool:
+    """The portal's parcel has the area of the WFS parcel, or its extent holds the WFS box (lat, lon, lat, lon).
+
+    The portal's extent (EPSG:3857) is several metres wider than the parcel, so equality cannot be asked for."""
+    if area is not None and _number(a.get("DESCRIPTIVE_AREA_OF_PARCEL")) == area:
+        return True
+    extent = [_number(a.get(k)) for k in ("XMIN", "YMIN", "XMAX", "YMAX")]
+    if bbox is None or None in extent:
+        return False
+    (west, south), (east, north) = to_3857(bbox[0], bbox[1]), to_3857(bbox[2], bbox[3])
+    return (extent[0] <= west + slack_m and extent[1] <= south + slack_m
+            and extent[2] >= east - slack_m and extent[3] >= north - slack_m)
+
+
+def parse_identify(data: dict, register: str, number: str, area: float | None = None,
+                   bbox: list[float] | None = None, strict: bool = False) -> dict:
+    """Pick the parcel of the given register and number and the admin units at the point.
+
+    The full number of an E parcel with an original k.ú. has the code of that k.ú. in front ('2-975'); the WFS has the bare
+    number (975). Such a parcel is taken only when the area or the box from the WFS agrees too; when neither does, the id
+    stays None and `nesuhlasi` holds the full number. `strict` (more parcels have the number) asks the same of every parcel
+    and refuses an answer in which more of them agree."""
     results = data["results"]
-    parcel = None
+    parcel = other = None
+    ids = set()
     admin = {}
     for r in results:
         a = r["attributes"]
         layer = r["layerName"]
         if layer.endswith(f"KN_PARCELS_{register}"):
             label = a.get("PARCEL_NUMBER_FULL") or a.get("PARCEL_NUMBER_LABEL") or a.get("PARCEL_NUMBER")
-            if label == number and parcel is None:
-                parcel = a
+            if label == number and not strict or a.get("PARCEL_NUMBER") == number and _agrees(a, area, bbox):
+                parcel = parcel or a
+                ids.add(a["ID"])
+            elif a.get("PARCEL_NUMBER") == number:
+                other = label
         elif layer.endswith("KN_C_REGIONS"):
             admin["kraj"] = a["REGION_NAME"]
         elif layer.endswith("KN_C_DISTRICTS"):
@@ -65,8 +97,10 @@ def parse_identify(data: dict, register: str, number: str) -> dict:
         elif layer.endswith("KN_C_CADASTRAL_UNITS"):
             admin["ku_kod"] = a["CADASTRAL_UNIT_CODE"]
             admin["ku_nazov"] = a["CADASTRAL_UNIT_NAME"]
+    if strict and len(ids) > 1:
+        return {"id": None, "uzemie": admin, "viac_zhodnych": len(ids)}
     if parcel is None:
-        return {"id": None, "uzemie": admin}
+        return {"id": None, "uzemie": admin} | ({"nesuhlasi": other} if other else {})
     protected = _null(parcel.get("PROTECTED_PROPERTIES_NAME_LIST"))
     return {
         "id": parcel["ID"],
@@ -190,12 +224,15 @@ def parse_detail(page: str) -> dict:
     if links > len(owners):
         raise ValueError(f"page has {links} owner links but {len(owners)} owners were parsed")
 
+    about = next((body for title, body in parts if title == "Popis služby"), None)  # the same text for every parcel
+    seal = page_mentions_seal(page.replace(about, " ") if about else page, owners)
     valid = _VALID.findall(page)
     return {
         **fields,
         "ostatne": other,
         "vlastnici": owners,
         "vlastnici_sekcia": bool(owner_parts),
+        **({"plomby_stav": "mentioned"} if seal else {}),
         "stavby": buildings,
         "sekcie": [title for title, _ in parts if title != "Popis služby"],
         "stav_k": valid[0] if valid else None,
@@ -203,15 +240,29 @@ def parse_detail(page: str) -> dict:
     }
 
 
-def parse_identify_safe(data: dict, register: str, number: str) -> dict:
+def parse_identify_safe(data: dict, register: str, number: str, area: float | None = None,
+                        bbox: list[float] | None = None, strict: bool = False) -> dict:
     try:
-        return parse_identify(data, register, number)
+        return parse_identify(data, register, number, area, bbox, strict)
     except (KeyError, TypeError) as e:
         raise KatasterError("parser_drift", f"ESKN identify response changed: {e}") from e
 
 
-PARSERS_IDENTIFY = (parse_identify, _null)
-PARSERS_DETAIL = (parse_detail, sections, _building, _owner_row, split_person, _text)
+def not_shown(register: str, number: str, ident: dict) -> KatasterError:
+    """The error for an identify answer without the parcel (id None)."""
+    if ident.get("nesuhlasi"):
+        text = (f"ESKN identify shows {register} {ident['nesuhlasi']} at the reference point of {register} {number}, but neither "
+                "its area nor its extent agrees with the parcel from the WFS, so nothing was taken from it.")
+    elif ident.get("viac_zhodnych"):
+        text = (f"ESKN identify shows {ident['viac_zhodnych']} parcels {register} {number} at the reference point that agree with the one from "
+                "the WFS, so nothing was taken from it.")
+    else:
+        text = f"ESKN identify does not show {register} {number} at its reference point."
+    return KatasterError("not_found", text, coverage="ESKN identify at the WFS referencePoint")
+
+
+PARSERS_IDENTIFY = (parse_identify, _agrees, _number, to_3857, _null)
+PARSERS_DETAIL = (parse_detail, sections, _building, _owner_row, split_person, _text, page_mentions_seal, shown_text, mentions_seal)
 PARSER_DETAIL_REGEXES = (_LI.pattern, _PERSON.pattern, _BSM_PERSON.pattern, _ORDER.pattern, _SHARE.pattern,
                          _VALID.pattern, _DATE.pattern, _H3.pattern, _LI_ANY.pattern, _SUPISNE.pattern,
                          _OWNER_LINK.pattern, _NO_RECORD.pattern,

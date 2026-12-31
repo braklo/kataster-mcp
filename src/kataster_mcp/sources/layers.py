@@ -14,7 +14,7 @@ from shapely.geometry import Point
 from .. import geo
 from ..cache import DAY, parser_version
 from ..envelope import KatasterError
-from . import dmr, eskn, geologia, kn_wms, pasma, pu, susedia, upn, voda, zbgis
+from . import dmr, eskn, geologia, kn_wms, najomne, ovn, pamiatky, pasma, pu, susedia, upn, voda, zbgis
 
 VUPOP = "https://portal.vupop.sk/arcgis/rest/services"
 BPEJ_URL = f"{VUPOP}/BPEJ/BPEJ_parametre_pro/MapServer"
@@ -49,6 +49,7 @@ class Target:
     register: str | None = None  # C or E for a parcel, None for a point
     cislo: str | None = None
     ku_kod: str | None = None
+    kluc: str | None = None  # only when more parcels of the register have the number (normalize.parcel_key)
 
     @property
     def polygon(self):
@@ -169,9 +170,16 @@ def parse_value(data: dict, t: Target) -> dict:
         rows.append({"eur_m2": _num(a.get("EUR_4") or a.get("EUR")),
                      **_share_and_area(t, (r.get("geometry") or {}).get("rings"))})
     rows = _merge_by(rows, "eur_m2")
-    out = {"pasma": rows, "poznamka": "official value for land consolidation (vyhláška 38/2005), not a market price"}
+    out = {"pasma": rows, "poznamka": (
+        "official value for land consolidation (vyhláška 38/2005), not a market price. Counted with the rate for "
+        "farmland: for other land (ostatná plocha) annex 1 of the decree has a lower one, 0.73 to 0.77 of it, and the "
+        "value of forest land is set in another way (§ 1 ods. 3)")}
     if t.vymera_m2 and rows and all("vymera_m2" in r for r in rows):
         out["hodnota_pozemku_eur"] = round(sum(r["eur_m2"] * r["vymera_m2"] for r in rows if r["eur_m2"]), 2)
+        # A band without a rate would make the lowest rent too low, so it is left out then.
+        if all(r["eur_m2"] for r in rows):
+            out["najnizsie_najomne_eur_rok"] = najomne.yearly_eur(out["hodnota_pozemku_eur"])
+            out["najnizsie_najomne_poznamka"] = najomne.NOTE
     return out
 
 
@@ -425,7 +433,7 @@ def _zu_source(t: Target) -> tuple[str, str, bool]:
     return kn_wms.SOURCE, kn_wms.URL, True
 
 
-ZU_PARSERS = (kn_wms, eskn.parse_identify)  # whole module: constants count too
+ZU_PARSERS = (kn_wms, *eskn.PARSERS_IDENTIFY)  # whole module: constants count too
 ZU_TTL_DAYS = 90
 
 
@@ -434,7 +442,7 @@ def _built_up_cached(t: Target, store) -> dict | None:
     if store is None:
         return None
     source_id, _url, _ofic = _zu_source(t)
-    hit = store.get(source_id, parser_version(*ZU_PARSERS), f"zastavane_uzemie|{t.ku_kod}_{t.cislo}.{t.register}",
+    hit = store.get(source_id, parser_version(*ZU_PARSERS), f"zastavane_uzemie|{t.kluc or f'{t.ku_kod}_{t.cislo}.{t.register}'}",
                     ZU_TTL_DAYS * DAY)
     return hit[0] if hit is not None else None
 
@@ -469,11 +477,12 @@ def siete_warnings(d: dict):
 
 LAYERS = {
     "bpej": Layer(bpej, (parse_bpej, _merge_by, _share_and_area), "vupop_bpej", BPEJ_URL, False, 90),
-    "hodnota": Layer(value, (parse_value, _merge_by, _share_and_area), "vupop_hodnota", VALUE_URL, False, 90),
+    "hodnota": Layer(value, (parse_value, _merge_by, _share_and_area, najomne), "vupop_hodnota", VALUE_URL, False, 90),
     "lpis": Layer(lpis, (parse_lpis, _merge_by, _share_and_area), "vupop_lpis", LPIS_URL, False, 30),
     "uzivatel": Layer(user, (parse_user, nlc_params, _share_and_area), "nlc_uzivatel", NLC_URL, True, 7),
     "zaplavy": Layer(floods, (parse_floods,), "svp_mpo", SVP_URL, False, 180),
     "ochrana": Layer(protection, (parse_sop, sop_params), "sopsr_wfs", SOP_URL, False, 180),
+    "pamiatky": Layer(pamiatky.pamiatky, (pamiatky,), pamiatky.SOURCE, pamiatky.URL, False, 30, autor=pamiatky.AUTHOR),
     "vyska": Layer(elevation, (parse_dmr, dmr_params), "zbgis_dmr", DMR_URL, False, 365),
     "zastavane_uzemie": Layer(kn_wms.zastavane_uzemie, ZU_PARSERS,
                               kn_wms.SOURCE, kn_wms.URL, False, ZU_TTL_DAYS, oficialny=False, source_for=_zu_source),
@@ -483,6 +492,8 @@ LAYERS = {
                     warn=lambda d: kn_wms.WARN_BOUNDARY if d.get("zakreslena_tarcha") else None),
     "pozemkove_upravy": Layer(pu.pozemkove_upravy, (pu,), pu.SOURCE, pu.URL, False, pu.TTL_DAYS,
                               parcel_only=True, needs_store=True, warn=lambda d: pu.WARNING),
+    "obvykle_najomne": Layer(ovn.obvykle_najomne, (ovn, pu._decode), ovn.SOURCE, ovn.URL, False, ovn.TTL_DAYS,
+                             parcel_only=True, needs_store=True),
     "les": Layer(forest, (parse_forest, _share_and_area, _merge_by, _txt, _codelist, identify_params), "nlc_les", NLC_JPRL_URL,
                  False, 30, warn=lambda d: d.get("varovanie")),
     "siete": Layer(siete, (zbgis, pasma, susedia, siete, _built_up_cached, siete_warnings), zbgis.SOURCE, zbgis.URL,

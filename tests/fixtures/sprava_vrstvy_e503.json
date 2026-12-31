@@ -64,6 +64,29 @@
    ],
    "stupen_ochrany": "no area with degree 2-5 found (degree 1 = general protection)"
   },
+  "pamiatky": {
+   "uzemia": [],
+   "vysledok": "V týchto vrstvách sa k času dotazu prekrytie nenašlo: pamiatkové rezervácie, pamiatkové zóny, lokality UNESCO a ich ochranné pásma. Ostatné druhy pamiatkovej ochrany sa tu nezisťujú, pozri `nezistene`.",
+   "nezistene": {
+    "ochranne_pasma_pamiatok": {
+     "stav": "nezistene",
+     "dovod": "Ochranné pásma pamiatok, pamiatkových rezervácií a zón táto kópia údajov neobsahuje (okrem pásiem lokalít UNESCO)."
+    },
+    "pamiatkove_objekty": {
+     "stav": "nezistene",
+     "dovod": "Jednotlivé národné kultúrne pamiatky (budovy a pozemky) táto kópia údajov neobsahuje."
+    },
+    "archeologicke_naleziska": {
+     "stav": "nezistene",
+     "dovod": "Archeologické náleziská táto kópia údajov neobsahuje."
+    }
+   },
+   "navod": [
+    "Otvor evidencie Pamiatkového úradu SR: https://www.pamiatky.sk/online-sluzby/registre-evidencie (ochranné pásma, pamiatky, rezervácie, zóny) a hľadaj podľa obce a katastrálneho územia.",
+    "Krajského pamiatkového úradu, v ktorého obvode pozemok leží, sa spýtaj, či sa parcely týka ochranné pásmo, pamiatka alebo archeologické nálezisko."
+   ],
+   "poznamka": "Hranice sú informatívne, nie na právne účely. Pri malom podiele môže ísť o nepresnosť hranice; over to na krajskom pamiatkovom úrade."
+  },
   "siete": {
    "chyba": {
     "typ": "unavailable",

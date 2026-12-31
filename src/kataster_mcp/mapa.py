@@ -11,7 +11,7 @@ from shapely.ops import unary_union
 from . import __version__, dxf, geo, ortofoto, qgis, render
 from .cache import restrict, ts_iso
 from .envelope import Envelope, KatasterError
-from .skupina import MAX_PARCELS, ParcelRef
+from .skupina import MAX_PARCELS, ParcelRef, is_parcel
 
 Format = Literal["png", "html", "geojson", "kml", "qgis", "dxf"]
 NEIGHBOUR_PAD_DEG = 0.0003  # same box as the neighbours of the siete layer
@@ -28,10 +28,9 @@ async def _neighbour_groups(app, env, found: list[dict], shapes: list) -> list:
 
     minx, miny, maxx, maxy = unary_union(shapes).bounds
     box = (minx - NEIGHBOUR_PAD_DEG, miny - NEIGHBOUR_PAD_DEG, maxx + NEIGHBOUR_PAD_DEG, maxy + NEIGHBOUR_PAD_DEG)
-    own = {p["oznacenie"] for p in found if p.get("oznacenie")} | {f"{p['ku_kod']}_{p['cislo']}.{p['register']}" for p in found}
     groups = []
     for reg in ("C", "E"):
-        rows = [p for p in await wfs.in_bbox(app.http, box, reg) if p["oznacenie"] not in own]
+        rows = [p for p in await wfs.in_bbox(app.http, box, reg) if not any(is_parcel(p, q, s) for q, s in zip(found, shapes))]
         env.source(wfs.SOURCE_ID, wfs.url_for(reg), oficialny=True, z_cache=False, cas=ts_iso(time.time()))
         groups.append((f"SUSEDIA_{reg}", [(f"{reg} {p['cislo']}", geo.parcel_shape(p["geometria"])) for p in rows]))
     return groups
@@ -79,7 +78,7 @@ def register(mcp, app) -> None:
                 raise KatasterError("invalid_input", "dxf_susedia needs format dxf.")
             if cyklus and "qgis" in format:
                 raise KatasterError("invalid_input", "QGIS uses the current map services; export a historical cycle to PNG or HTML separately.")
-            found = [_with_ku(await find_parcel(app, env, r.ku, r.cislo, r.register)) for r in parcely]
+            found = [_with_ku(await find_parcel(app, env, r.ku, r.cislo, r.register, r.lat, r.lon)) for r in parcely]
             shapes = [geo.parcel_shape(p["geometria"]) for p in found]
             frame = render.Frame(unary_union(shapes).bounds)
             directory = Path(out_dir).expanduser() if out_dir else app.data_dir / "mapy"

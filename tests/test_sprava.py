@@ -90,6 +90,23 @@ async def test_html_report_without_owners(tmp_path):
     assert "Druh pozemku" in page and sprava.UNKNOWN in page
 
 
+def test_print_breaks_between_rows_and_repeats_the_table_head():
+    """What a browser needs for a clean second page; the number of pages itself can only be checked by printing."""
+    items = sprava.constraints(FIXT["vrstvy"])
+    owners = {"vlastnici": [{"meno": "FIKTÍVNY Vlastník", "podiel": "1/1"}]}
+    page = sprava.html("Parcela", [("Parcela", "E 503")], items, owners, [], "2026-12-27T12:00:00+01:00", b"png")
+    css, body = page.split("</style>")
+    assert "tr, li, footer { break-inside: avoid; }" in css and "h2 { break-after: avoid; }" in css
+    assert "thead { display: table-header-group; break-inside: avoid; }" in css
+    table = body[body.index('<table class="obm">'):]
+    head, rest = table.split("</thead>")
+    assert head.count("<tr>") == 1 and head.count("<th>") == 4 and "<td>" not in head
+    rows, after = rest.split("</table>")
+    assert rows.startswith("<tbody>") and rows.count("<tr>") == len(items) and "<th>" not in rows
+    assert body.index('class="mapa"') < body.index('<table class="obm">')
+    assert after.index("FIKTÍVNY") < after.index("<footer>") and after.rstrip().endswith("</footer>\n</body></html>")
+
+
 @pytest.mark.anyio
 async def test_markdown_with_owners_is_private_file(tmp_path):
     calls = []

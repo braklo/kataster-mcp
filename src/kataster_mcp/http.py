@@ -43,6 +43,7 @@ _SOURCES = (
     ("mpt.svp.sk", "", "SVP flood maps"),
     ("portal.vupop.sk", "", "VÚPOP soil data"),
     ("www.sopsr.sk", "", "ŠOP SR nature protection"),
+    ("gis.geocloud.gov.sk", "/geoserver/pusr", "Geocloud MŽP SR (monument areas of PÚ SR)"),
     ("tile.openstreetmap.org", "", "OpenStreetMap tiles"),
     ("rageo.minv.sk", "", "Register adries MV SR (geocoder)"),
 )

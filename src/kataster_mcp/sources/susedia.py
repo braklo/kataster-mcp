@@ -11,6 +11,8 @@ built-up area (PLOT_LOCALIZATION_ID: 1 inside, 2 outside), used by the road prot
 
 import json
 
+from shapely.geometry import Point
+
 from .. import geo
 from ..envelope import KatasterError, now_iso
 from ..licencie import licence
@@ -42,7 +44,10 @@ def envelope_params(bounds: tuple) -> dict:
 
 
 def parse_envelope(data: dict) -> dict:
-    """identify -> {'<ku>_<number>.<C|E>': {'vyuzivanie': code or None, 'poloha_zu': code or None}}."""
+    """identify -> {'<ku>_<number>.<C|E>': {'vyuzivanie': code or None, 'poloha_zu': code or None}}.
+
+    Parcels that share a number are one row: its position is None when they differ in it, and a row whose land use differs is
+    left out (the caller then reports the neighbour as missing)."""
     units, rows = {}, []
     for r in data["results"]:
         a, layer = r["attributes"], r["layerName"]
@@ -50,16 +55,21 @@ def parse_envelope(data: dict) -> dict:
             units[a["ID"]] = a["CADASTRAL_UNIT_CODE"]
         elif layer.endswith(("KN_PARCELS_C", "KN_PARCELS_E")):
             rows.append((layer[-1], a))
-    out = {}
+    out, unclear = {}, set()
     for reg, a in rows:
         ku = units.get(a["CADASTRAL_UNIT_ID"])
         number = a.get("PARCEL_NUMBER_LABEL") or a.get("PARCEL_NUMBER")
         if ku is None or not number:
             raise ValueError(f"parcel without k.ú. or number: {a.get('ID')}")
         use = eskn._null(a.get("PLOT_UTILISATION_ID"))
-        out[f"{ku}_{number}.{reg}"] = {"vyuzivanie": None if use in (None, "-1") else use,
-                                       "poloha_zu": eskn._null(a.get("PLOT_LOCALIZATION_ID"))}
-    return out
+        ref = f"{ku}_{number}.{reg}"
+        row = {"vyuzivanie": None if use in (None, "-1") else use, "poloha_zu": eskn._null(a.get("PLOT_LOCALIZATION_ID"))}
+        before = out.setdefault(ref, row)
+        if before["vyuzivanie"] != row["vyuzivanie"]:
+            unclear.add(ref)
+        if before["poloha_zu"] != row["poloha_zu"]:
+            before["poloha_zu"] = None
+    return {ref: row for ref, row in out.items() if ref not in unclear}
 
 
 def neighbours(parcel, own: str, others: list[dict], lat0: float) -> dict:
@@ -104,7 +114,10 @@ async def susedia(http, t) -> dict:
     box = (minx - PAD_DEG, miny - PAD_DEG, maxx + PAD_DEG, maxy + PAD_DEG)
     own = f"{t.ku_kod}_{t.cislo}.{t.register}"
     others = [p for r in ("C", "E") for p in await wfs.in_bbox(http, box, r)]
-    shared = neighbours(t.geom, own, others, t.lat)
+    if t.kluc is not None:  # others have the number too: the parcel itself is the one with its reference point inside
+        others = [p for p in others if p["oznacenie"] != own or not t.geom.intersects(
+            Point(p["referencny_bod"]["lon"], p["referencny_bod"]["lat"]))]
+    shared = neighbours(t.geom, t.kluc or own, others, t.lat)
     data = await http.get_json(eskn.IDENTIFY_URL, envelope_params(t.geom.bounds))
     try:
         ident = parse_envelope(data)

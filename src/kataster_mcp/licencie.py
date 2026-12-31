@@ -28,7 +28,10 @@ LICENCES = {
     "nlc_les": "CC BY 4.0 (JPRL), CC0 (lesné typy)",
     "sopsr_wfs": CC_BY,
     "mprv_pu": CC_BY,
+    "mprv_ovn": CC_BY,
     "vuvh_chvo": CC_BY,
+    # the copy states no licence; the geoportal records of the same four datasets by the publisher do (2026-12-27)
+    "geocloud_pusr": "CC BY 4.0 podľa záznamu Pamiatkového úradu SR na geoportáli; pri kópii neuvedená",
     "ra_geocoder": "CC BY 4.0 (údaje Registra adries); podmienky API geokódera neuvedené",
     "uupv_upd": "digitálny ÚPN obce (ÚÚPV) CC BY-NC 4.0; BSK a BBSK CC BY 4.0 (pozri licencia pri funkčnej ploche)",
     "osm_tiles": "ODbL, © prispievatelia OpenStreetMap",

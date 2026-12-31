@@ -1,4 +1,4 @@
-"""kataster_sprava: one-page parcel report (HTML for A4 print, or Markdown) from queries the server already makes.
+"""kataster_sprava: parcel report, usually one A4 page (HTML for print, or Markdown), from queries the server already makes.
 
 It calls the server's own tools (kataster_parcela, kataster_vrstvy, kataster_mapa, optionally kataster_vlastnici),
 so caching, pace and the daily owner cap apply unchanged. Every finding names its source; a layer that failed or
@@ -18,12 +18,12 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from . import osoba
-from .lv import ku_code
+from . import navod, osoba
+from .lv import IMPORT, _date_key, has_seal, ku_code, lv_url, part_c_state
 from .cache import O_BINARY, restrict, ts_iso
 from .envelope import Envelope, KatasterError
 
-LAYERS = ["zastavane_uzemie", "bpej", "zaplavy", "ochrana", "siete", "tarchy", "pozemkove_upravy", "les", "voda",
+LAYERS = ["zastavane_uzemie", "bpej", "zaplavy", "ochrana", "pamiatky", "siete", "tarchy", "pozemkove_upravy", "les", "voda",
           "geologia", "upn", "sklon"]
 DISCLAIMER = ("Informatívny súhrn z verejných a neoficiálnych zdrojov. Nejde o výpis z listu vlastníctva ani o "
               "stanovisko úradu; záväzné údaje dáva kataster, stavebný úrad a dotknuté orgány.")
@@ -43,6 +43,18 @@ def _tool_error(e: Exception) -> str:
         return (body.get("chyba") or {}).get("sprava") or text[:300]
     except (ValueError, AttributeError):
         return text[:300]
+
+
+def _failed(e: Exception) -> KatasterError:
+    """Error of the inner parcel lookup; the list of parcels that have the number must reach the user."""
+    text = str(e)
+    try:
+        err = json.loads(text[text.index("{"):])["chyba"]
+    except (ValueError, KeyError, TypeError):
+        err = {}
+    if err.get("typ") in ("ambiguous", "not_found"):
+        return KatasterError(err["typ"], err["sprava"], coverage=err.get("coverage"), details=err.get("detail"))
+    return KatasterError("not_found" if "not_found" in text else "unavailable", _tool_error(e))
 
 
 def _item(tema: str, stav: str, text: str, zdroj: str) -> dict:
@@ -75,20 +87,72 @@ def reason(chyba: dict | None) -> str:
     }.get(kind, f"Zdroj zlyhal{host}.")
 
 
-def constraints(v: dict) -> list[dict]:
-    """Findings per topic from the layer results; a failed layer is 'nezistené' with its reason."""
+def _failed_item(d: dict | None, tema: str, src: str) -> dict | None:
+    """The 'nezistené' item of a layer that failed or is missing; None when the layer answered."""
+    if d is not None and "chyba" not in d:
+        return None
+    err = (d or {}).get("chyba")
+    item = _item(tema, UNKNOWN, reason(err), src)
+    if err and err.get("sprava"):
+        item["chyba"] = err["sprava"]  # the provider's message for the model (English)
+    return item
+
+
+def _part_c_text(data: dict, state: str) -> str:
+    """Sentence about part C (encumbrances) of an imported LV, with its date; never the text of an entry."""
+    preview = data.get("zdroj_typ") == "nahlad_lv"
+    partial = (data.get("uplnost") or {}).get("rozsah") == "partial"
+    kind = "Náhľad" if preview else "Čiastočný výpis" if partial else "Výpis"
+    date = data["hlavicka"].get("Údaje platné k")
+    doc = f"{kind} LV {data.get('lv')} k {date.split()[0] if date else 'neuvedenému dátumu'}"
+    if state == "see cast_c":
+        return f"{doc} má v časti C zápisy; môžu patriť aj iným parcelám alebo vlastníkom."
+    if state == "none":
+        if not preview:
+            return f"{doc} uvádza „Bez tiarch.“"
+        older = data.get("starsi_vypis") or {}
+        if older.get("tarchy") != "none":
+            return f"{doc} nemá v časti C zápis; výslovne „Bez tiarch.“ uvádza len výpis."
+        date = older["udaje_platne_k"]
+        return f"{doc} nemá v časti C zápis; výpis k {date.split()[0] if date else 'neuvedenému dátumu'} uvádzal „Bez tiarch.“"
+    return f"{doc} stav tiarch neukázal (časť C chýba alebo je nejasná)."
+
+
+def encumbrances(layer: dict | None, imports: list[tuple[dict, dict, float]] = (), lv_no: str | None = None) -> dict:
+    """One item: the line drawn in the cadastral map and part C of the imported LVs with the parcel. Found when either
+    shows an encumbrance. Without a drawn line the state stays what the map gives; only the text of an extract may
+    say 'Bez tiarch.'. With lv_no (the LV the owners were read from) an import of another LV says nothing."""
+    src = "katastrálna mapa (neoficiálny odhad)"
+    docs = [(data, part_c_state(data)) for data, _row, _ts in imports if not lv_no or data.get("lv") == lv_no]
+    failed = _failed_item(layer, "Ťarchy", src)
+    drawn = not failed and bool(layer.get("zakreslena_tarcha"))
+    if not docs:
+        return failed or _item(
+            "Ťarchy", FOUND if drawn else NONE,
+            "V katastrálnej mape je zakreslená ťarcha cez parcelu; obsah je len na LV (časť C)." if drawn
+            else "V katastrálnej mape nie je zakreslená ťarcha; nezakreslené ťarchy (napr. záložné právo) ukazuje len "
+                 "LV, časť C.", src)
+    # all of it short, so that the row stays on two lines and the report, when it can, on one A4 page
+    in_map = (f"Mapa: {re.split('[,;(]', failed['text'])[0].rstrip('. ')}." if failed
+              else "V mape je zakreslená ťarcha cez parcelu." if drawn
+              else "V mape nie je zakreslená ťarcha.")
+    listed = any(state == "see cast_c" for _, state in docs)
+    return {**(failed or {}), **_item(
+        "Ťarchy", FOUND if listed or drawn else UNKNOWN if failed else NONE,
+        " ".join([*(_part_c_text(data, state) for data, state in docs), in_map]),
+        ", ".join(f"LV {data.get('lv')}" for data, _ in docs) + "; kat. mapa (neoficiálny odhad)")}
+
+
+def constraints(v: dict, imports: list[tuple[dict, dict, float]] = (), lv_no: str | None = None) -> list[dict]:
+    """Findings per topic from the layer results; a failed layer is 'nezistené' with its reason. The imported LVs with
+    the parcel only add to the encumbrances."""
     out: list[dict] = []
 
     def failed(name: str, tema: str, src: str) -> bool:
-        d = v.get(name)
-        if d is None or "chyba" in d:
-            err = (d or {}).get("chyba")
-            item = _item(tema, UNKNOWN, reason(err), src)
-            if err and err.get("sprava"):
-                item["chyba"] = err["sprava"]  # the provider's message for the model (English)
+        item = _failed_item(v.get(name), tema, src)
+        if item:
             out.append(item)
-            return True
-        return False
+        return item is not None
 
     if not failed("ochrana", "Ochrana prírody", "ŠOP SR"):
         areas = v["ochrana"].get("chranene_uzemia") or []
@@ -106,6 +170,17 @@ def constraints(v: dict) -> list[dict]:
         else:
             out.append(_item("Stupeň ochrany", NONE, "Územie so 2. až 5. stupňom ochrany nie je; platí 1. stupeň "
                              "(všeobecná ochrana).", "ŠOP SR"))
+    src = "PÚ SR (Geocloud)"
+    if not failed("pamiatky", "Pamiatkové územie", src):
+        for a in v["pamiatky"]["uzemia"]:
+            pct = round(a["podiel"] * 100) if a.get("podiel") is not None else None
+            out.append(_item("Pamiatkové územie", FOUND, f"{a['druh']}: {a['nazov']}" + (
+                "" if pct is None else f", {pct} % parcely" if pct else ", menej ako 1 % parcely"), src))
+        if not v["pamiatky"]["uzemia"]:
+            out.append(_item("Pamiatkové územie", NONE, "Rezervácie, zóny a UNESCO: k času dotazu sa prekrytie "
+                             "nenašlo.", src))
+    out.append(_item("Iná pamiatková ochrana", UNKNOWN, "Ochranné pásma, pamiatky a archeologické náleziská: over na "
+                     "www.pamiatky.sk alebo na krajskom pamiatkovom úrade.", "PÚ SR"))
     if not failed("zaplavy", "Záplavy", "SVP (mapy povodňového ohrozenia)"):
         z = v["zaplavy"].get("zaplavove_uzemie") or []
         if z:
@@ -130,12 +205,7 @@ def constraints(v: dict) -> list[dict]:
                              "ZBGIS (ÚGKK)"))
         if v["siete"].get("uplne") is False:
             out.append(_item("Ochranné pásmo", UNKNOWN, "Zoznam objektov v okolí nie je úplný.", "ZBGIS (ÚGKK)"))
-    if not failed("tarchy", "Ťarchy", "katastrálna mapa (neoficiálny odhad)"):
-        drawn = v["tarchy"].get("zakreslena_tarcha")
-        out.append(_item("Ťarchy", FOUND if drawn else NONE,
-                         "V katastrálnej mape je zakreslená ťarcha cez parcelu; obsah je len na LV (časť C)." if drawn
-                         else "V katastrálnej mape nie je zakreslená ťarcha; nezakreslené ťarchy (napr. záložné "
-                              "právo) ukazuje len LV, časť C.", "katastrálna mapa (neoficiálny odhad)"))
+    out.append(encumbrances(v.get("tarchy"), imports, lv_no))
     if not failed("pozemkove_upravy", "Pozemkové úpravy", "MPRV SR"):
         pu = v["pozemkove_upravy"]
         out.append(_item("Pozemkové úpravy", FOUND if pu.get("prebiehaju") else NONE,
@@ -217,16 +287,137 @@ def facts(parcel: dict, v: dict, lv_row: dict | None, owners: dict | None) -> li
     return rows
 
 
-def _lv_from_imports(app, parcel: dict) -> dict | None:
-    for doc, _ts in osoba.imported(app):
+def _imports_of(app, parcel: dict) -> list[tuple[dict, dict, float]]:
+    """Imported LVs that list the parcel: (LV, its row of the parcel, time of the import).
+
+    When more parcels have the number, the area must tell the row; an LV where it does not is left out."""
+    out = []
+    for doc, ts in osoba.imported(app):
         data = doc.get("lv") or {}
         if ku_code(data.get("hlavicka", {}).get("Katastrálne územie", "")) != parcel["ku_kod"]:
             continue
-        for r in data.get("cast_a") or []:
-            if (r.get("register"), r.get("cislo")) == (parcel["register"], parcel["cislo"]):
-                return {"lv": data.get("lv"), "druh_pozemku": r.get("druh_pozemku"),
-                        "platne_k": data["hlavicka"].get("Údaje platné k")}
-    return None
+        rows = [r for r in data.get("cast_a") or []
+                if (r.get("register"), r.get("cislo")) == (parcel["register"], parcel["cislo"])]
+        if parcel.get("pocet_s_rovnakym_cislom"):
+            rows = [r for r in rows if r.get("vymera_m2") == parcel["vymera_m2"]]
+            rows = rows if len(rows) == 1 else []
+        if rows:
+            out.append((data, rows[0], ts))
+    return out
+
+
+def _seal_text(seal: dict, parcel: dict) -> str:
+    """'V-1/2025 (celý LV)'; owners only by their order number, the report may be passed on."""
+    about = seal["tyka_sa"]
+    this = "parcela s týmto číslom, môže byť iná" if parcel.get("pocet_s_rovnakym_cislom") else "táto parcela"
+    where = {"lv": "celý LV", "parcela": this, "vlastnik": f"vlastník č. {about.get('poradie')}"}.get(
+        about["druh"], "miesto na LV neurčené")
+    unit = about.get("jednotka") or {}
+    return f"{seal['konanie']} ({where}{', jednotka č. ' + str(unit['cislo']) if unit.get('cislo') else ''})"
+
+
+def _split_seals(read: list[dict], parcel: dict) -> tuple[str, int]:
+    """(list of the seals that concern this parcel, its owners or the whole LV; how many are at other parcels)."""
+    about = {"druh": "parcela", "register": parcel["register"], "cislo": parcel["cislo"]}
+    mine = [s for s in read if s["tyka_sa"]["druh"] != "parcela" or s["tyka_sa"] == about]
+    more = f" a ďalšie (počet: {len(mine) - 5})" if len(mine) > 5 else ""
+    return "; ".join(_seal_text(s, parcel) for s in mine[:5]) + more, len(read) - len(mine)
+
+
+def _older_seal_text(older: dict | None, parcel: dict) -> str:
+    """Sentence about the seals of an extract older than the imported preview; never as the current state."""
+    if not older or not has_seal(older):
+        return ""
+    return f" Starší výpis k {_day(older['udaje_platne_k'])} {_seals_said(older, parcel, 'mal', 'spomínal')}."
+
+
+def _seals_said(note: dict, parcel: dict, has: str, mentions: str) -> str:
+    """What a note about another extract (older or not stored) says of its seals; those of other parcels as a number."""
+    mine, others = _split_seals(note["plomby"], parcel)
+    where = ", ".join([*([mine] if mine else []), *([f"pri iných parcelách (počet: {others})"] if others else [])])
+    said = [f"{has} plombu: {where}"] if where else []
+    if note["neprecitane_riadky"]:
+        said.append(f"{mentions} {'ju' if where else 'plombu'} v neprečítaných riadkoch (počet: {note['neprecitane_riadky']})")
+    return " a ".join(said)
+
+
+def _day(date: str | None) -> str:
+    return date.split()[0] if date else "neuvedenému dátumu"
+
+
+def _left_out_seal_text(lv: str, data: dict, parcel: dict) -> str:
+    """The seals of partial extracts that were not stored; their data are newer than the stored ones, or as new."""
+    date = data["hlavicka"].get("Údaje platné k")
+    said = [f"{'Čiastočný' if _date_key(n['udaje_platne_k']) == _date_key(date) else 'Novší čiastočný'} výpis LV {lv} "
+            f"k {_day(n['udaje_platne_k'])}, ktorý sa neuložil, {_seals_said(n, parcel, 'má', 'spomína')}."
+            for n in data["neulozene_ciastocne_vypisy"]]
+    return " ".join(said) + f" Uložené údaje celého LV sú k {_day(date)}, treba nový výpis."
+
+
+def seals(parcel: dict, imports: list[tuple[dict, dict, float]], lv_no: str | None, detail: dict | None = None) -> list[dict]:
+    """Seals (plomba) of the parcel's LV, only from an imported extract: an LV preview does not tell, its text only
+    mentions the seals of an older extract. Where the page of a preview or the parcel detail (the owners) has the word,
+    the item says so ("mentioned") and nothing says "nenájdená" beside it. With lv_no (the LV the owners were read from) an import of another LV says
+    nothing. Not found has a state of its own, which names the extract and its date; `stav_kod` holds the same values as plomby_stav of an imported LV."""
+    out: list[dict] = []
+
+    def add(code: str, state: str, text: str, src: str, **extra) -> None:
+        out.append({**_item("Plomba", state, text, src), "stav_kod": code, **extra})
+
+    def unknown(why: str, lv: str | None) -> None:
+        add("unknown", UNKNOWN, f"{why} Stiahni výpis (kataster_lv), importuj ho (kataster_lv_import) "
+            "a zostav správu znova.", "výpis LV",
+            navod=navod.seal(lv_url(parcel["ku_kod"], lv, "html", []) if lv else None))
+
+    def mentioned(where: str, more: str, src: str, lv: str | None) -> None:
+        add("mentioned", UNKNOWN, f"{where} spomína plombu, server ju nevyhodnotil. Pozri ju tam alebo importuj nový výpis LV."
+            + more, src, navod=navod.seal(lv_url(parcel["ku_kod"], lv, "html", []) if lv else None))
+
+    on_detail = (detail or {}).get("plomby_stav") == "mentioned"
+    if on_detail:
+        mentioned("Detail parcely na portáli", "", "ESKN, detail parcely", lv_no)
+    for data, _row, ts in imports:
+        lv = data.get("lv")
+        if lv_no and lv != lv_no:
+            continue
+        late = data.get("neulozene_ciastocne_vypisy")
+        if late:
+            known = any(n["plomby"] for n in late)
+            add("found" if known else "unread", FOUND if known else UNKNOWN, _left_out_seal_text(lv, data, parcel)
+                + _older_seal_text(data.get("starsi_vypis"), parcel), f"čiastočný výpis LV {lv}, neuložený",
+                navod=navod.seal(lv_url(parcel["ku_kod"], lv, "html", [])))
+        if data.get("plomby") is None:
+            older = _older_seal_text(data.get("starsi_vypis"), parcel)
+            if data.get("plomby_stav") == "mentioned" and not late:
+                mentioned(f"Importovaný náhľad LV {lv}", older, f"náhľad LV {lv}, import {ts_iso(ts)[:10]}", lv)
+            elif not late and (older or not on_detail):
+                unknown(f"LV {lv} je importovaný len ako náhľad, z neho sa plomba nečíta." + older, lv)
+            continue
+        date = data["hlavicka"].get("Údaje platné k")
+        when, src = f"k dátumu {date}" if date else "k neuvedenému dátumu", f"výpis LV {lv}, import {ts_iso(ts)[:10]}"
+        read = [s for s in data["plomby"] if s["stav"] == "read"]
+        mine, others = _split_seals(read, parcel)
+        if mine:
+            add("found", FOUND, f"Na LV {lv} bola {when} vyznačená plomba (prebiehajúce katastrálne konanie): "
+                + f"{mine}. Údaje na LV sa môžu zmeniť."
+                + (f" Plomby pri iných parcelách LV: {others}." if others else ""), src)
+        elif others:
+            add("found", FOUND, f"Na LV {lv} boli {when} vyznačené plomby pri iných parcelách (počet: "
+                f"{others}); pri tejto parcele sa vo výpise nenašla.", src)
+        unread = len(data["plomby"]) - len(read)
+        if unread:
+            add("unread", UNKNOWN, f"Výpis LV {lv} {when} spomína plombu v riadkoch, ktoré sa neprečítali "
+                f"(počet: {unread}). Pozri ich priamo vo výpise.", src)
+        if not data["plomby"] and not late and not on_detail:
+            day = f" k {date.split()[0]}" if date else ""
+            add("not_found", f"vo výpise{day} nenájdená",
+                f"V tomto výpise LV {lv} {when} sa plomba nenašla; nedokazuje to, že na LV nie je.", src)
+    if not out:
+        why = f"Výpis LV {lv_no} nie je importovaný" if lv_no else "Výpis LV s touto parcelou nie je importovaný"
+        if parcel.get("pocet_s_rovnakym_cislom"):
+            why += " alebo sa v ňom nedá odlíšiť od iných parciel s rovnakým číslom"
+        unknown(f"{why}.", lv_no)
+    return out
 
 
 def markdown(title: str, rows, items, owners, sources, created: str) -> str:
@@ -243,6 +434,11 @@ def markdown(title: str, rows, items, owners, sources, created: str) -> str:
     return "\n".join(md)
 
 
+def _minute(cas: str | None) -> str | None:
+    """'2026-12-27T09:40:12+01:00' -> '2026-12-27 09:40': a short footer helps the report to stay on one page."""
+    return cas[:16].replace("T", " ") if cas else cas
+
+
 def html(title: str, rows, items, owners, sources, created: str, png: bytes | None) -> str:
     def tr(cells, tag="td"):
         return "<tr>" + "".join(f"<{tag}>{escape(str(c))}</{tag}>" for c in cells) + "</tr>"
@@ -257,24 +453,26 @@ def html(title: str, rows, items, owners, sources, created: str, png: bytes | No
     return f"""<!DOCTYPE html>
 <html lang="sk"><head><meta charset="utf-8"><title>{escape(title)}</title>
 <style>
-@page {{ size: A4; margin: 12mm; }}
+@page {{ size: A4; margin: 10mm; }}
 body {{ font-family: sans-serif; font-size: 8.5pt; line-height: 1.2; margin: 0; }}
 h1 {{ font-size: 14pt; margin: 0 0 4px; }} h2 {{ font-size: 11pt; margin: 8px 0 3px; }}
 .disc {{ font-style: italic; font-size: 8.5pt; }}
 .top {{ display: flex; gap: 8px; align-items: flex-start; }} .top table {{ flex: 1; }}
 .top td:first-child {{ width: 22mm; font-weight: bold; }}
 .mapa {{ width: auto; height: auto; max-width: 70mm; max-height: 70mm; border: 1px solid #999; }}
-.obm td:nth-child(1) {{ width: 30mm; }} .obm td:nth-child(2) {{ width: 15mm; }} .obm td:nth-child(4) {{ width: 28mm; }}
-table {{ border-collapse: collapse; width: 100%; }} td, th {{ border: 1px solid #bbb; padding: 2px 4px; vertical-align: top; }}
+.obm td:nth-child(1) {{ width: 30mm; }} .obm td:nth-child(2) {{ width: 20mm; }} .obm td:nth-child(4) {{ width: 28mm; }}
+table {{ border-collapse: collapse; width: 100%; }} td, th {{ border: 1px solid #bbb; padding: 1.5px 4px; vertical-align: top; }}
 th {{ background: #eee; text-align: left; }} .nez {{ color: #a00; }}
 footer {{ font-size: 7.5pt; color: #444; margin-top: 6px; }}
+/* one page is the aim; a longer report breaks between rows and repeats the head of the table */
+tr, li, footer {{ break-inside: avoid; }} thead {{ display: table-header-group; break-inside: avoid; }} h2 {{ break-after: avoid; }}
 </style></head><body>
 <h1>{escape(title)}</h1><p class="disc">{escape(DISCLAIMER)}</p>
 <div class="top"><table>{''.join(tr(r) for r in rows)}</table>{img}</div>
 <h2>Zistené obmedzenia a informácie</h2>
-<table class="obm">{tr(("Téma", "Stav", "Čo", "Zdroj"), "th")}{''.join(tr((i['tema'], i['stav'], i['text'], i['zdroj'])) for i in items)}</table>
+<table class="obm"><thead>{tr(("Téma", "Stav", "Čo", "Zdroj"), "th")}</thead><tbody>{''.join(tr((i['tema'], i['stav'], i['text'], i['zdroj'])) for i in items)}</tbody></table>
 {own}
-<footer><b>Zdroje:</b> {escape('; '.join(f"{s['id']} ({s.get('cas')})" + (f", {s['autor']}" if s.get('autor') else '') for s in sources))}<br>
+<footer><b>Zdroje:</b> {escape('; '.join(f"{s['id']} ({_minute(s.get('cas'))})" + (f", {s['autor']}" if s.get('autor') else '') for s in sources))}<br>
 Zostavené {escape(created)} nástrojom kataster-mcp. {escape(PRINT_NOTE)}</footer>
 </body></html>
 """
@@ -297,23 +495,39 @@ def register(mcp, app) -> None:
         ku: Annotated[str, Field(description="Cadastral unit (k.ú.): name or 6-digit code.")],
         cislo: Annotated[str, Field(description="Parcel number, e.g. '503', 'E 503'.")],
         register: Annotated[Literal["auto", "C", "E"], Field(description="Register C or E.")] = "auto",
-        format: Annotated[Literal["html", "markdown"], Field(description="html: one A4 page to print; markdown: text.")] = "html",
+        format: Annotated[Literal["html", "markdown"], Field(description="html: to print, usually one A4 page; markdown: text.")] = "html",
         vlastnici: Annotated[bool, Field(description="Include owners: one ESKN detail request, counts towards the "
                                                      "daily cap; the file then goes to the data directory, owner-only.")] = False,
         out_dir: Annotated[str | None, Field(description="Directory for the report without owners; default <data dir>/spravy.")] = None,
+        lat: Annotated[float | None, Field(description="Only when more parcels have the number: latitude WGS84 of a point inside the one meant (kataster_parcela lists them).")] = None,
+        lon: Annotated[float | None, Field(description="Longitude WGS84, together with lat.")] = None,
     ) -> dict:
-        """One-page parcel report: identification, area, land type, map, BPEJ, slope, and a list of findings
-        (nature protection, floods, line-object protection zones, encumbrance drawn in the cadastral map, land
+        """Short parcel report, usually one A4 page: identification, area, land type, map, BPEJ, slope, and a list of findings
+        (nature protection, monument areas, floods, line-object protection zones, encumbrances, land
         consolidation, forest, protected soil, water areas, geology, land-use plan), each with its source;
         a missing or failed source is listed as 'nezistené' with the reason. No verdict whether one can build.
+        'Plomba' (a pending land registry proceeding) comes only from an LV extract imported with kataster_lv_import;
+        without one, or with a preview only, it is 'nezistené' and the item carries `navod`: walk the user through it.
+        A seal of an older extract that the preview replaced is only mentioned in the text, with the date of that extract.
+        A seal of a partial extract that was not stored, with data not older than the stored ones, is an item of its own:
+        repeat its date.
+        stav_kod "mentioned": the page of the preview or of the parcel detail has the word, the server did not evaluate it.
+        Its state 'vo výpise k <date> nenájdená' (stav_kod not_found) speaks only of that extract: never report the LV
+        as free of seals.
+        'Ťarchy' (encumbrances) joins the line drawn in the cadastral map with part C of an LV imported with
+        kataster_lv_import (its date is in the text, the entries are not: read them in the LV). 'bez záznamu' means free
+        of encumbrances only when the text quotes „Bez tiarch.“ from an extract, and only as of its date.
 
-        Uses the server's own queries (cached, same pace and limits): about 15-20 requests without cache.
+        Uses the server's own queries (cached, same pace and limits): about 20-25 requests without cache.
         Not an LV extract nor an authority's statement. Owners only with vlastnici=true.
         """
         env = Envelope()
         try:
-            parcel = await call(env, "kataster_parcela", {"ku": ku, "cislo": cislo, "register": register})
+            asked = {"ku": ku, "cislo": cislo, "register": register}
+            parcel = await call(env, "kataster_parcela", asked if lat is None and lon is None else {**asked, "lat": lat, "lon": lon})
             ref = {"ku": parcel["ku_kod"], "cislo": f"{parcel['register']} {parcel['cislo']}"}
+            if parcel.get("pocet_s_rovnakym_cislom"):
+                ref |= parcel["referencny_bod"]
             layers = (await call(env, "kataster_vrstvy", {**ref, "register": parcel["register"], "vrstvy": LAYERS}))["vrstvy"]
             png = None
             tmp = app.data_dir / "spravy" / "_mapa"
@@ -332,8 +546,13 @@ def register(mcp, app) -> None:
                 except Exception as e:  # noqa: BLE001 - the report states owners were not found
                     owners = {"vlastnici": [], "chyba": _tool_error(e)}
                     env.warn(f"Owners not found: {owners['chyba']}")
-            lv_row = _lv_from_imports(app, parcel)
-            items = constraints(layers)
+            imports = _imports_of(app, parcel)
+            for _data, _row, ts in imports:
+                env.source(IMPORT, "local cache (kataster_lv_import)", oficialny=False, z_cache=True, cas=ts_iso(ts))
+            lv_row = {"lv": imports[0][0].get("lv"), "druh_pozemku": imports[0][1].get("druh_pozemku"),
+                      "platne_k": imports[0][0]["hlavicka"].get("Údaje platné k")} if imports else None
+            lv_no = (owners or {}).get("lv")
+            items = [*seals(parcel, imports, lv_no, owners), *constraints(layers, imports, lv_no)]
             rows = facts(parcel, layers, lv_row, owners)
             created = ts_iso(time.time())
             title = f"Parcela {parcel['register']} {parcel['cislo']}, k.ú. {parcel.get('ku_nazov')}"
@@ -366,4 +585,4 @@ def register(mcp, app) -> None:
         except KatasterError as e:
             raise env.fail(e) from e
         except Exception as e:  # a failed inner tool (parcel not found) carries its own message
-            raise env.fail(KatasterError("not_found" if "not_found" in str(e) else "unavailable", _tool_error(e))) from e
+            raise env.fail(_failed(e)) from e

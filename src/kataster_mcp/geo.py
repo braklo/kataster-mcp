@@ -7,6 +7,8 @@ import shapely
 from shapely.geometry import LinearRing, MultiPolygon, Polygon, shape
 from shapely.ops import unary_union
 
+from . import sjtsk
+
 MAX_QUERY_VERTICES = 120
 
 
@@ -36,9 +38,18 @@ def _polygonal(g):
     return unary_union(parts) if parts else Polygon()
 
 
+def degree_m(lat: float) -> tuple[float, float]:
+    """Length in metres of one degree of longitude and one of latitude at this latitude, on the WGS84 ellipsoid."""
+    phi, e2 = math.radians(lat), sjtsk.F_WGS * (2 - sjtsk.F_WGS)
+    w = 1 - e2 * math.sin(phi) ** 2
+    across = sjtsk.A_WGS / math.sqrt(w)  # radius of curvature in the prime vertical
+    along = sjtsk.A_WGS * (1 - e2) / w ** 1.5  # ... and in the meridian
+    return math.radians(across * math.cos(phi)), math.radians(along)
+
+
 def _local_metric(geom, lat0: float):
-    k = math.cos(math.radians(lat0))
-    scale = np.array([111320.0 * k, 110540.0])
+    """Degrees -> metres with the scale of one latitude, the same for the whole shape: straight lines stay straight."""
+    scale = np.array(degree_m(lat0))
     return shapely.transform(geom, lambda xy: xy * scale)
 
 
@@ -87,4 +98,11 @@ def ewkt(geom) -> str:
 
 def to_metric(geom, lat0: float):
     return _local_metric(geom, lat0)
+
+
+def to_sjtsk(geom):
+    """WGS84 polygon -> valid polygon in S-JTSK, for areas in m2 (they agree with the official ones to about 0.1 %) also
+    where the parcels lie far from each other and one local scale would not fit them all."""
+    points = shapely.transform(geom, lambda xy: np.array([sjtsk.from_wgs84(lat, lon) for lon, lat in xy]).reshape(-1, 2))
+    return _polygonal(shapely.make_valid(points))
 

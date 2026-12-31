@@ -103,7 +103,9 @@ def register(mcp, app) -> None:
                     try:
                         found.append(_with_ku(await find_parcel(app, env, ku, cislo, reg)))
                     except KatasterError as e:
-                        env.warn(f"{ku} {cislo}: {e.message}")
+                        env.warn(f"{ku} {cislo}: {e.message}" + (
+                            " A row of the CSV can say the register, not a point: ask for such a parcel with kataster_parcela."
+                            if e.kind == "ambiguous" else ""))
                 area_shape = None
                 counts = {r: sum(p["register"] == r for p in found) for r in ("C", "E")}
             else:

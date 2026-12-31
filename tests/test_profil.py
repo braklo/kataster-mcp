@@ -1,6 +1,5 @@
 """Terrain profile along a line, offline over the real WCS answer for E 503 (fixture)."""
 
-import math
 from itertools import pairwise
 
 import httpx
@@ -82,5 +81,5 @@ async def test_profile_limits(tmp_path, body, why):
 
 
 def test_three_km_is_about_the_limit():
-    _, total = profil.samples_along([(49.18, 19.31), (49.18, 19.31 + 3000 / (111320 * math.cos(math.radians(49.18))))], 2)
-    assert total == pytest.approx(3000, abs=1)
+    _, total = profil.samples_along([(49.18, 19.31), (49.18, 19.31 + 0.01 * 3000 / 729.078)], 2)  # geod: 0.01 deg = 729.078 m
+    assert total == pytest.approx(3000, abs=0.1)

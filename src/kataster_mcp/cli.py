@@ -80,7 +80,7 @@ def compact(data: dict[str, Any]) -> dict[str, Any]:
         "parcely": len(data.get("cast_a") or []),
         "stavby": len(data.get("stavby") or []),
         "vlastnici": len(data["cast_b"]["vlastnici"]),
-        "tarchy": data.get("tarchy"),
+        "tarchy": lv.part_c_state(data),
         **({"tarchy_poznamka": data["tarchy_poznamka"]} if "tarchy_poznamka" in data else {}),
         "uplnost": data.get("uplnost"),
         **({"ulozenie": data["ulozenie"]} if "ulozenie" in data else {}),
@@ -96,7 +96,7 @@ def inspect_file(path: Path, full: bool) -> dict[str, Any]:
     env = Envelope()
     env.source(lv.IMPORT, str(path), oficialny=False, z_cache=False)
     lv._coverage_warnings(env, data["lv"], data)
-    return env.ok(data if full else compact(data))
+    return env.ok(lv.with_state(data) if full else compact(data))
 
 
 def quota_today(limits_dir: Path) -> dict[str, Any]:

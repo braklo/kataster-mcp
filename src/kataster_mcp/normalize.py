@@ -17,6 +17,12 @@ def fold(text: str) -> str:
     return s.strip()
 
 
+def parcel_key(parcel: dict) -> str:
+    """Identity of a parcel from find_parcel, for stored answers and comparisons: '<k.ú.>_<number>.<register>', and with
+    the reference point when other parcels of the register have the number too ('<k.ú.>_<number>@<lat>,<lon>.<register>')."""
+    return parcel.get("kluc") or parcel["oznacenie"]
+
+
 def parcel_number(text: str, register: str = "auto") -> tuple[str, str]:
     """Return (register, number). Register is 'C', 'E' or 'auto'.
 

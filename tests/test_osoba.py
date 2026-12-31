@@ -9,11 +9,12 @@ import httpx
 import pytest
 
 from kataster_mcp import navod
-from kataster_mcp.lv import IMPORT, LV_VER
+from kataster_mcp.lv import IMPORT, LV_VER, parse_page
+from kataster_mcp.parsers.nahlad import parse_nahlad
 from kataster_mcp.policy import PUBLIC_POLICY
 from kataster_mcp.server import create_server
 
-from test_core import FIX, FakeTime, _call, _mock_http
+from test_core import FIX, FakeTime, _call, _mock_http, unread_building
 
 OTHER = "VYMYSLENÁ"  # the co-owner on LV 1926: never listed by name in an overview of someone else
 
@@ -115,6 +116,31 @@ async def test_overview_shares_namesakes_and_privacy(tmp_path):
     assert [x["lv"] for x in out["nejednoznacne"]] == ["2001"]
     other_ku = (await _call(s, "kataster_osoba_prehlad", {"priezvisko": "Fiktívny", "meno": "Vlastník", "ku": "812315"}))["data"]
     assert other_ku["osoby"] == [] and other_ku["importy"]["pocet_lv"] == 0
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("old, new", [(">507<", ">507a<"), ("Počet parciel: 26", "Počet parciel: 27")],
+                         ids=["unread row", "stated number"])
+async def test_overview_warns_about_lvs_with_incomplete_parcels(tmp_path, old, new):
+    page = (FIX / "lv_vypis_anon.html").read_text(encoding="utf-8")
+    assert page.count("1926") and page.count("FIKTÍVNY Vlastník") == 1
+    s = _offline(tmp_path)
+    args = {"priezvisko": "Vlastník", "meno": "Fiktívny"}
+
+    def about(out: dict) -> list[str]:
+        return [w for w in out["varovania"] if "may not be complete" in w]
+
+    await _call(s, "kataster_lv_import", {"html": page})
+    assert about(await _call(s, "kataster_osoba_prehlad", args)) == []
+    # an incomplete LV of somebody else says nothing about this person
+    other = page.replace("1926", "1927").replace(old, new, 1)
+    await _call(s, "kataster_lv_import", {"html": other.replace("FIKTÍVNY Vlastník", "SKÚŠOBNÝ Iný")})
+    assert about(await _call(s, "kataster_osoba_prehlad", args)) == []
+    await _call(s, "kataster_lv_import", {"html": other.replace("1927", "1928")})
+    out = await _call(s, "kataster_osoba_prehlad", args)
+    assert out["data"]["osoby"][0]["pocet_lv"] == 2
+    [warning] = about(out)
+    assert warning.startswith("LV 1928 (k.ú. 871541): ")
 
 
 @pytest.mark.anyio
@@ -229,6 +255,125 @@ async def test_buildings_from_preview_import_and_overview(tmp_path):
     assert house["stavby"][0]["lv_pozemku"] == b["lv_pozemku"]
     assert house["bsm"] and house["podiel"] == "1/1" and house["ostatni_spoluvlastnici"] == 1  # spouses, both listed
     assert OTHER not in json.dumps(p, ensure_ascii=False)
+
+
+@pytest.mark.anyio
+async def test_unread_building_is_reported_by_import_and_overview(tmp_path):
+    s = _offline(tmp_path)
+    page = (FIX / "lv_nahlad_stavba_anon.html").read_text(encoding="utf-8")
+    b = (await _call(s, "kataster_lv_import", {"html": page}))["data"]["stavby"][0]
+    args = {"priezvisko": "Fiktívny", "meno": "Vlastník"}
+    assert not any("buildings" in w for w in (await _call(s, "kataster_osoba_prehlad", args))["varovania"])
+    s = _offline(tmp_path / "2")
+    out = await _call(s, "kataster_lv_import", {"html": unread_building(page, b["parcela"])})
+    assert out["data"]["uplnost"]["stavby_neprecitane_riadky"] == 1 and len(out["data"]["stavby"]) == 1
+    assert any("1 row(s) of the buildings table were not read" in w for w in out["varovania"])
+    seen = await _call(s, "kataster_osoba_prehlad", args)
+    [warning] = [w for w in seen["varovania"] if "buildings" in w]
+    assert warning.startswith(f"LV {out['data']['lv']} (k.ú. ") and "parcels" not in warning
+
+
+@pytest.mark.anyio
+async def test_overview_warns_when_the_whole_buildings_table_was_not_read(tmp_path):
+    page = (FIX / "lv_vypis_byty_anon.html").read_text(encoding="utf-8")
+    at = page.index(">1183</td>")  # the only building; without one cell the row no longer fits the header
+    cell = '<td style=" text-align: right;" class="black10Bold"></td>'
+    broken = page[:at] + page[at:].replace(cell, "", 1)
+    assert broken != page
+    for n, (html, warned) in enumerate(((page, False), (broken, True))):
+        s = _offline(tmp_path / str(n))
+        data = (await _call(s, "kataster_lv_import", {"html": html}))["data"]
+        assert bool(data.get("stavby_neprecitane")) is warned and data["uplnost"]["stavby_neprecitane_riadky"] == 0
+        out = await _call(s, "kataster_osoba_prehlad", {"nazov": data["cast_b"]["vlastnici"][0]["meno"]})
+        assert out["data"]["osoby"]
+        found = [w for w in out["varovania"] if "buildings were not read" in w]
+        assert [w.startswith("LV 4127 (k.ú. 812331): ") for w in found] == ([True] if warned else [])
+
+
+HEAD = ">Súpisné číslo</td>"
+
+
+def _emptied(page: str) -> str:
+    """The buildings table of a preview with its column headings only."""
+    start = page.index("<tbody>", page.index('id="table_stavby"')) + len("<tbody>")
+    return page[:start] + page[page.index("</tbody>", start):]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("change, unread, rows", [
+    (lambda page: page, False, 0),
+    (_emptied, False, 0),  # headings without a building: nothing was left unread
+    (lambda page: page.replace(HEAD, ">Číslo stavby</td>", 1), True, 0),  # headings this parser does not know
+    (lambda page: page.replace(HEAD, HEAD + "<td>Nový stĺpec</td>", 1), True, 0),  # rows do not fit the headings
+    (lambda page: page.replace(parse_nahlad(page)["stavby"][0]["parcela"], "1/1, 1/2"), True, 1),  # an odd parcel
+], ids=["whole", "empty", "headings", "columns", "odd parcel"])
+async def test_preview_says_when_no_building_was_read(tmp_path, change, unread, rows):
+    page = (FIX / "lv_nahlad_stavba_anon.html").read_text(encoding="utf-8")
+    s = _offline(tmp_path)
+    out = await _call(s, "kataster_lv_import", {"html": change(page)})
+    data = out["data"]
+    assert bool(data.get("stavby_neprecitane")) is unread and data["uplnost"]["stavby_neprecitane_riadky"] == rows
+    assert len(data["stavby"]) == (change(page) == page)
+    said = [w for w in out["varovania"] if "lists buildings" in w]
+    assert [("the preview lists" in w, "Náhľad LV" in w) for w in said] == ([(True, False)] if unread else [])
+    seen = await _call(s, "kataster_osoba_prehlad", {"priezvisko": "Fiktívny", "meno": "Vlastník"})
+    assert seen["data"]["osoby"]
+    assert sum("buildings were not read" in w for w in seen["varovania"]) == unread
+
+
+def _no_table(page: str) -> str:
+    """A preview whose buildings are no longer a table: only the number in the heading is left of them."""
+    start = page.index("<table", page.index("Počet stavieb"))
+    return page[:start] + page[page.index("</table>", start) + len("</table>"):]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("name", ["lv_nahlad_stavba_anon.html", "lv_vypis_byty_anon.html"])
+@pytest.mark.parametrize("told, odd, imported, seen", [
+    ("Počet stavieb: 1", False, [], []),
+    ("Počet stavieb: 3", False, ["states"], ["another number"]),
+    ("Počet stavieb: 2", True, ["rows"], ["not read"]),  # the unread row explains the difference
+    ("Počet stavieb: 5", True, ["rows", "states"], ["not read"]),
+    ("Počet stavieb: ?", False, [], []),
+    ("", False, [], []),
+])
+async def test_other_number_of_buildings_asks_for_a_check(tmp_path, name, told, odd, imported, seen):
+    page = (FIX / name).read_text(encoding="utf-8")
+    first = parse_page(page.encode())
+    if odd:
+        page = unread_building(page, first["stavby"][0]["parcela"])
+    assert page.count("Počet stavieb: 1") == 1
+    s = _offline(tmp_path)
+    out = await _call(s, "kataster_lv_import", {"html": page.replace("Počet stavieb: 1", told)})
+    texts = {"rows": "row(s) of the buildings table were not read", "states": f"states {told[-1:]} building(s), 1 read; compare",
+             "table": "that could not be read"}
+    assert [k for k, t in texts.items() if any(t in w for w in out["varovania"])] == imported
+    who = {"nazov": first["cast_b"]["vlastnici"][0]["meno"]}
+    found = (await _call(s, "kataster_osoba_prehlad", who))
+    assert found["data"]["osoby"]
+    notes = [w for w in found["varovania"] if "buildings" in w]
+    assert len(notes) == len(seen) and all(t in w for t, w in zip(seen, notes))
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("change, said", [
+    (_no_table, "states 1 building(s), 0 read"),  # nothing else tells that the LV has a building
+    (lambda page: page.replace(HEAD, ">Číslo stavby</td>", 1), "could not be read"),  # said once, not by number too
+])
+async def test_no_building_read_is_reported_once(tmp_path, change, said):
+    page = change((FIX / "lv_nahlad_stavba_anon.html").read_text(encoding="utf-8"))
+    out = await _call(_offline(tmp_path), "kataster_lv_import", {"html": page})
+    [warning] = [w for w in out["varovania"] if "building" in w]
+    assert said in warning and out["data"]["stavby"] == []
+
+
+@pytest.mark.parametrize("name, buildings", [
+    ("lv_nahlad_anon.html", 0), ("lv_nahlad_byty_anon.html", 1), ("lv_nahlad_stavba_anon.html", 1)])
+def test_preview_as_saved_has_no_unread_buildings(name, buildings):
+    page = (FIX / name).read_text(encoding="utf-8")
+    assert ('id="table_stavby"' in page) is bool(buildings)  # an LV without buildings has no such section
+    data = parse_nahlad(page)
+    assert len(data["stavby"]) == buildings and "stavby_neprecitane" not in data
 
 
 def test_buildings_in_extract_rows():

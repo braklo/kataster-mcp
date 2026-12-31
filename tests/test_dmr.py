@@ -19,8 +19,8 @@ FIX = Path(__file__).parent / "fixtures"
 TIF = (FIX / "dmr_wcs_e503_half.tif").read_bytes()  # real WCS answer over E 503 with SCALEFACTOR 0.5 (~2 m)
 
 LAT = 49.18
-DLAT = -1 / 110540  # 1 m cells, rows run south
-DLON = 1 / (111320 * math.cos(math.radians(LAT)))
+DLAT = -0.01 / 1112.132  # 1 m cells, rows run south; metres in 0.01 degree by geod (PROJ 9.9.1)
+DLON = 0.01 / 729.078
 
 
 @pytest.fixture

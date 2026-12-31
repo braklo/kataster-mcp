@@ -25,7 +25,7 @@ from .cache import (
     ts_iso,
 )
 from .envelope import Envelope, KatasterError
-from .normalize import parcel_number
+from .normalize import parcel_key, parcel_number
 from .sources import eskn, eskn_building
 
 OWNERS_TTL = 7 * DAY
@@ -46,6 +46,11 @@ WARN_BUILDING = ("A building stands on this parcel (house number {nums}). A buil
                  "(detail_stavieb=true opens the building detail, one more query per building).")
 
 
+WARN_SEAL = ("The parcel detail page mentions a seal (plomba: a pending land registry proceeding); the server did not evaluate "
+             "it. Open the parcel detail (url in zdroje), or get the LV extract (kataster_lv) and import it "
+             "(kataster_lv_import).")
+
+
 def detail_warnings(env: Envelope, result: dict) -> None:
     """Warnings derived from a parsed detail; also for cache hits, so they never get lost."""
     if not result.get("vlastnici") and result.get("vlastnici_sekcia") is True:
@@ -55,6 +60,8 @@ def detail_warnings(env: Envelope, result: dict) -> None:
         env.warn("The parcel detail page has no owner section (sections: "
                  f"{', '.join(result.get('sekcie') or [])}); owners are not known from this source. "
                  "Check the LV with kataster_lv.")
+    if result.get("plomby_stav") == "mentioned":
+        env.warn(WARN_SEAL)
     if result.get("stavby"):
         nums = ", ".join(b.get("supisne_cislo") or b.get("text", "?") for b in result["stavby"])
         env.warn(WARN_BUILDING.format(nums=nums))
@@ -115,12 +122,13 @@ def check_and_count(app, key: str, confirmed: bool) -> None:
 
 
 async def lookup_owners(app, env: Envelope, ku: str, cislo: str, register: str = "auto",
-                        obnovit: bool = False, potvrdene: bool = False, detail_stavieb: bool = False) -> dict:
+                        obnovit: bool = False, potvrdene: bool = False, detail_stavieb: bool = False,
+                        lat: float | None = None, lon: float | None = None) -> dict:
     """Owners of one parcel with quota, cache and drift handling. Shared by the tool and extensions."""
     from .server import find_parcel
 
-    parcel = await find_parcel(app, env, ku, cislo, register)
-    key = parcel["oznacenie"]
+    parcel = await find_parcel(app, env, ku, cislo, register, lat, lon)
+    key = parcel_key(parcel)
     page = None
 
     hit = None if obnovit else app.osoby.get(eskn.SOURCE_DETAIL, DETAIL_VER, key, OWNERS_TTL)
@@ -139,7 +147,7 @@ async def lookup_owners(app, env: Envelope, ku: str, cislo: str, register: str =
 
 async def _parcel_id(app, env: Envelope, parcel: dict) -> dict:
     """ESKN identify of the parcel (internal id, administrative units) at the WFS reference point, cached."""
-    key, reg = parcel["oznacenie"], parcel["register"]
+    key, reg = parcel_key(parcel), parcel["register"]
     ident_hit = app.cache.get(eskn.SOURCE_IDENTIFY, IDENTIFY_VER, key, IDENTIFY_TTL)
     if ident_hit is not None:
         ident, ts = ident_hit
@@ -147,12 +155,12 @@ async def _parcel_id(app, env: Envelope, parcel: dict) -> dict:
     else:
         rp = parcel["referencny_bod"]
         raw = await app.http.get_json(eskn.IDENTIFY_URL, eskn.identify_params(rp["lat"], rp["lon"]))
-        ident = eskn.parse_identify_safe(raw, reg, parcel["cislo"])
+        ident = eskn.parse_identify_safe(raw, reg, parcel["cislo"], parcel["vymera_m2"], parcel["bbox"],
+                                         strict="kluc" in parcel)
         if ident["id"] is None:
-            raise KatasterError(
-                "not_found", f"ESKN identify does not show {reg} {parcel['cislo']} at its reference point.",
-                coverage="ESKN identify at the WFS referencePoint",
-            )
+            err = eskn.not_shown(reg, parcel["cislo"], ident)
+            err.navod = navod.parcel(ku_mod.table()["_by_code"].get(parcel["ku_kod"]), reg, parcel["cislo"], parcel["vymera_m2"])
+            raise err
         ts = app.cache.put(eskn.SOURCE_IDENTIFY, IDENTIFY_VER, key, ident)
         env.source(eskn.SOURCE_IDENTIFY, eskn.IDENTIFY_URL, oficialny=False, z_cache=False, cas=ts_iso(ts))
     return ident
@@ -162,7 +170,7 @@ async def _fetch_owners(app, env: Envelope, parcel: dict, potvrdene: bool) -> tu
     """Query the parcel detail (counts towards the daily cap); returns (result, (raw page, its URL))."""
     from .server import _with_ku
 
-    key, reg = parcel["oznacenie"], parcel["register"]
+    key, reg = parcel_key(parcel), parcel["register"]
     app.http.guard()  # a remembered block: fail before the quota is counted
     check_and_count(app, key, potvrdene)
     ident = await _parcel_id(app, env, parcel)
@@ -198,7 +206,7 @@ async def lookup_buildings(app, env: Envelope, parcel: dict, buildings: list, pa
                            obnovit: bool, potvrdene: bool) -> dict:
     """Building details (detail_st) for the buildings on this parcel; each one reaching the portal is one query
     towards the daily cap. `page` is the parcel detail just downloaded (reused for the first building)."""
-    key, reg = parcel["oznacenie"], parcel["register"]
+    key, reg = parcel_key(parcel), parcel["register"]
     out, queries = [], 0
     if len(buildings) > 1:
         env.warn(f"{len(buildings)} buildings on this parcel: each building detail is a separate query "
@@ -277,6 +285,8 @@ def register(mcp, app) -> None:
         obnovit: Annotated[bool, Field(description="Ignore the 7-day cache and ask the portal again (counts towards the daily limit).")] = False,
         potvrdene: Annotated[bool, Field(description="Only when a soft daily limit is configured: true after the user explicitly approved continuing.")] = False,
         detail_stavieb: Annotated[bool, Field(description="Also open the detail of each building on the parcel (LV of the building, kind, parcels under it, owners); each building is one more query towards the daily limit.")] = False,
+        lat: Annotated[float | None, Field(description="Only when more parcels have the number: latitude WGS84 of a point inside the one meant (kataster_parcela lists them).")] = None,
+        lon: Annotated[float | None, Field(description="Longitude WGS84, together with lat.")] = None,
     ) -> dict:
         """Owners and shares (vlastníci a podiely) of ONE parcel, with the LV number (list vlastníctva).
 
@@ -286,13 +296,15 @@ def register(mcp, app) -> None:
         (stavby: house number only; a building may be on another LV than the land) and the data date (stav_k).
         With detail_stavieb=true also stavby_detail: per building its LV, kind, description, C parcels under it
         and owners with shares (a block of flats: unit owners are not returned); stavby_dotazy = queries spent.
+        plomby_stav "mentioned" is there only when the page has the word plomba (seal) somewhere; the server does not read
+        what it says. Without it nothing is known about seals: never say that there is none.
         Personal data: use only for the parcel the user asked about; never walk parcels to find a person
         (for a person's parcels use kataster_osoba_navod). On CAPTCHA, a block or the daily limit the error
         carries a guide (navod) for doing the same in the browser.
         """
         env = Envelope()
         try:
-            return env.ok(await lookup_owners(app, env, ku, cislo, register, obnovit, potvrdene, detail_stavieb))
+            return env.ok(await lookup_owners(app, env, ku, cislo, register, obnovit, potvrdene, detail_stavieb, lat, lon))
         except KatasterError as e:
             if e.kind in ("captcha_required", "blocked", "limit_reached") and not e.navod:
                 e.navod = _by_hand(ku, cislo, register)

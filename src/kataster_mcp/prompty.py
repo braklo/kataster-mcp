@@ -13,9 +13,10 @@ def check_parcel(ku: str, parcela: str) -> str:
     return "\n".join([
         f"Preveríme pozemok {parcela} v katastrálnom území {ku}, napríklad pred kúpou.",
         f"1. kataster_parcela (ku={ku!r}, cislo={parcela!r}): výmera, druh pozemku, register. Ak je číslo v C aj E, "
-        "spýtaj sa ma, ktorý register myslím.",
-        "2. kataster_vrstvy pre tú istú parcelu: bpej, zaplavy, ochrana, siete (ochranné pásma a susedia „cesta“), "
-        "upn, zastavane_uzemie, tarchy, pozemkove_upravy, les.",
+        "spýtaj sa ma, ktorý register myslím. Ak má číslo viac parciel, ukáž mi ich výmery a body, spýtaj sa, ktorú myslím, a "
+        "k číslu všade pridaj lat a lon jej bodu.",
+        "2. kataster_vrstvy pre tú istú parcelu: bpej, zaplavy, ochrana, pamiatky, siete (ochranné pásma a susedia "
+        "„cesta“), upn, zastavane_uzemie, tarchy, pozemkove_upravy, les.",
         "3. kataster_mapa s touto parcelou a podkladom orto, aby som videl polohu.",
         "4. Ťarchy (vecné bremená, záložné práva) ukazuje len výpis z LV: ponúkni kataster_lv a jeho navod.",
         "Vlastníkov nezisťuj, kým o nich výslovne nepožiadam (dotaz sa ráta do denného limitu).",
@@ -28,7 +29,8 @@ def owners_of_parcel(ku: str, parcela: str) -> str:
     return "\n".join([
         f"Chcem vedieť vlastníkov parcely {parcela} v katastrálnom území {ku}.",
         f"1. kataster_vlastnici (ku={ku!r}, cislo={parcela!r}). Dotaz sa ráta do denného limitu; ak ho server "
-        "odmietne (limit, CAPTCHA), prejdi so mnou krok po kroku jeho navod.",
+        "odmietne (limit, CAPTCHA), prejdi so mnou krok po kroku jeho navod. Ak má číslo viac parciel, ukáž mi ich výmery a "
+        "body, spýtaj sa, ktorú myslím, a zopakuj ho s lat a lon jej bodu.",
         "2. Uveď vlastníkov s podielmi a číslo LV, so zdrojom a časom.",
         "Mená nikam neukladaj ani neposielaj ďalej.",
         NOT_OFFICIAL,
@@ -52,7 +54,13 @@ def lv_changes(ku: str, lv: str) -> str:
         f"Chcem vedieť, čo sa zmenilo na LV {lv} v katastrálnom území {ku}.",
         f"1. kataster_lv (ku={ku!r}, lv={lv!r}) a preveď ma navodom: výpis si stiahnem a uložím sám.",
         "2. kataster_lv_import s uloženým súborom. Ak už bol rovnaký LV importovaný, výsledok má `zmeny` "
-        "(vlastníci, podiely, parcely, stavby, ťarchy); vysvetli mi ich.",
+        "(vlastníci, podiely, parcely, stavby, ťarchy, plomby); vysvetli mi ich. Keď je v ňom `plomby_neporovnane` "
+        "alebo `tarchy_neporovnane`, povedz, že plomby alebo ťarchy sa porovnať nedali. Pri `ciastocne_porovnanie` "
+        "povedz, ktorý výpis je čiastočný; čo je v `mimo_porovnania`, nezaniklo ani nepribudlo, len sa neporovnalo. "
+        "Ak sa v ňom píše, že sa zmenili parcely s rovnakým číslom, povedz to a dodaj, že sa nedá určiť, ktorej sa zmena "
+        "týka. "
+        "Keď je `bez_zmien` null, nehovor „bez zmien“. Plomba, ktorá v novšom výpise už nie je, neznamená, že "
+        "konanie skončilo zápisom.",
         "3. Ak chcem upozornenia aj v budúcnosti, ukáž mi `sledovanie_zmien` (oficiálna služba ÚGKK). Server sám "
         "portál opakovane nekontroluje.",
         NOT_OFFICIAL,

@@ -13,6 +13,7 @@ from typing import Annotated
 import numpy as np
 from pydantic import BaseModel, Field
 
+from . import geo
 from .cache import ts_iso
 from .envelope import Envelope, KatasterError
 from .sources import dmr, layers
@@ -29,7 +30,7 @@ class Point(BaseModel):
 
 def _metric(points: list[tuple[float, float]]) -> tuple[list[tuple[float, float]], float]:
     lat0 = sum(p[0] for p in points) / len(points)
-    kx, ky = 111_320 * math.cos(math.radians(lat0)), 110_540
+    kx, ky = geo.degree_m(lat0)
     return [(lon * kx, lat * ky) for lat, lon in points], lat0
 
 

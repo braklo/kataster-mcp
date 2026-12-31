@@ -1,4 +1,5 @@
 import json
+import re
 import stat
 from pathlib import Path
 
@@ -165,6 +166,18 @@ def _wfs_handler(calls):
             return httpx.Response(200, json=e503)
         return httpx.Response(200, json=empty)
     return handler
+
+
+def unread_building(page: str, parcel: str, instead: str = "1/1, 1/2") -> str:
+    """LV page with one more building: its parcel is not in the form 123 or 123/4 and its 'Právny vzťah' row
+    names LV 9999."""
+    note = page.index("Právny vzťah k pozemku")
+    start = page.rfind("<tr", 0, page.rfind("<tr", 0, note))
+    end = page.index("</tr>", note) + len("</tr>")
+    assert page[start:end].count(parcel) == 2
+    extra = re.sub(r"vlastníctva č\.\s*\d[\d ]*", "vlastníctva č. 9999", page[start:end].replace(parcel, instead))
+    assert "9999" in extra
+    return page[:end] + extra + page[end:]
 
 
 async def _call(server, name, args):
