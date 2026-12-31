@@ -290,7 +290,9 @@ async def test_what_only_the_partial_one_listed(tmp_path):
     (_part(date=DATE), _part()), (_part(), _part(date=DATE)),                   # both are partial
     (_at(HTML, LATER), _part()), (_part(), _at(HTML, LATER)),                   # the whole one is newer
     (HTML, _part(date=DATE)), (_part(date=DATE), HTML),                         # or as new
-    (HTML, _part(date="")), (_at(HTML, NEWER), HTML)], ids=str)
+    (HTML, _part(date="")), (_at(HTML, NEWER), HTML)],
+    ids=["two partial, older first", "two partial, newer first", "newer whole first", "newer whole last",
+         "same date, whole first", "same date, partial first", "partial without a date", "two whole"])
 async def test_silent_when_no_newer_partial_one_was_left_out(tmp_path, pages):
     assert _said(await _import(_offline(tmp_path), *pages)) == []
 

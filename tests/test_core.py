@@ -317,7 +317,7 @@ INVALID_PARAM = ('<?xml version="1.0" encoding="UTF-8"?><ows:ExceptionReport xml
     ((Path(__file__).parent / "fixtures" / "wfs_exception_report_jit.xml").read_text(encoding="utf8"), True),
     (INVALID_PARAM, False),
     ("<html>Bad Request</html>", False),
-])
+], ids=["fault in the server", "invalid parameter", "not a report"])
 def test_4xx_blames_the_provider_only_for_a_fault_inside_the_server(body, blames_provider):
     with pytest.raises(KatasterError) as e:
         check_response(_wfs_400(body))
